@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, forwardRef } from 'react';
 import { useAppStore, type PdfSheetEntry } from '../state/store';
-import { DEFAULT_PIXELS_PER_FOOT, pixelsPerFootForSheet } from '../viewer/RenderPdf';
+import { DEFAULT_PIXELS_PER_UNIT, pixelsPerUnitForSheet } from '../viewer/RenderPdf';
 import type { BorderCrop, PdfScaleBar, PdfKnownDistance } from '../core/contract';
 import {
   returnToWorldScene,
@@ -457,15 +457,15 @@ function GroupPdfScene({ label, sheets }: { label: string; sheets: PdfSheetEntry
   }, [selectedHandle]);
 
   const scaleFactorForSheet = (sheet: PdfSheetEntry): number => {
-    const ppf = pixelsPerFootForSheet(sheet);
-    return DEFAULT_PIXELS_PER_FOOT / ppf;
+    const ppf = pixelsPerUnitForSheet(sheet);
+    return DEFAULT_PIXELS_PER_UNIT / ppf;
   };
 
   const minZoomRef = useRef(0.001);
   const hasFittedRef = useRef(false);
 
   const layoutKey = useMemo(
-    () => sheets.map(s => `${s.handle}:${s.relativeLayoutPx.x},${s.relativeLayoutPx.y}:${s.widthPx150}x${s.heightPx150}:${s.orientation}:${s.calibration?.pixelsPerUnit ?? 100}`).join('|'),
+    () => sheets.map(s => `${s.handle}:${s.relativeLayoutPx.x},${s.relativeLayoutPx.y}:${s.widthPx150}x${s.heightPx150}:${s.orientation}:${pixelsPerUnitForSheet(s)}`).join('|'),
     [sheets],
   );
 

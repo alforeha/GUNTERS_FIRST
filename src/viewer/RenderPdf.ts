@@ -8,9 +8,15 @@ import type {
 import type { Vec3 } from './geometry';
 import type { RenderSurface } from './RenderSurface';
 import { DRAPE_OFFSET_FT } from './RenderDxf';
+import {
+  pixelsPerUnitForSheet,
+  sheetToWorld,
+  sheetWorldSize as pdfSheetWorldSize,
+} from '../core/pdf/transform';
+
+export { DEFAULT_PIXELS_PER_UNIT, pixelsPerUnitForSheet } from '../core/pdf/transform';
 
 const TILE_SIZE_PX = 1024;
-export const DEFAULT_PIXELS_PER_FOOT = 100;
 const MAX_CONCURRENT_TILE_DECODES = 4;
 const MIN_DRAPE_SEGMENTS = 8;
 const MAX_DRAPE_SEGMENTS = 24;
@@ -192,7 +198,7 @@ export class RenderPdf {
   }
 
   updateSheet(sheet: PdfRenderableSheet): void {
-    const scaleChanged = this.pixelsPerFoot() !== pixelsPerFootForSheet(sheet);
+    const scaleChanged = this.pixelsPerUnit() !== pixelsPerUnitForSheet(sheet);
     const thresholdChanged = this.sheet.whiteThreshold !== sheet.whiteThreshold;
     const cropChanged = JSON.stringify(this.sheet.borderCrop) !== JSON.stringify(sheet.borderCrop);
     // Capture old markup refs before reassignment so vis-only check can compare old vs new
@@ -343,7 +349,7 @@ export class RenderPdf {
   ): void {
     const rad = THREE.MathUtils.degToRad(orientationDeg);
     if (pivotScenePx !== undefined && baselineOrientDeg !== undefined) {
-      const ppf = this.pixelsPerFoot();
+      const ppf = this.pixelsPerUnit();
       const pivotWx = pivotScenePx.x / ppf;
       const pivotWy = pivotScenePx.y / ppf;
       const baseWx = baseCenterScenePx !== undefined ? baseCenterScenePx.x / ppf : this.sheet.relativeLayoutPx.x / ppf;
@@ -359,33 +365,20 @@ export class RenderPdf {
     this.group.rotation.z = -rad;
   }
 
-  pixelsPerFoot(): number {
-    return pixelsPerFootForSheet(this.sheet);
+  pixelsPerUnit(): number {
+    return pixelsPerUnitForSheet(this.sheet);
   }
 
   private sheetWorldSize(): { width: number; height: number } {
-    const ppf = this.pixelsPerFoot();
-    return {
-      width: this.sheet.widthPx150 / ppf,
-      height: this.sheet.heightPx150 / ppf,
-    };
+    return pdfSheetWorldSize(this.sheet);
   }
 
   private applyTransform(): void {
     const placement = this.sheet.placement;
     if (placement) {
-      const ppf = this.pixelsPerFoot();
       const rad = THREE.MathUtils.degToRad(placement.anchorRotationDeg);
-      const cz = Math.cos(rad);
-      const sz = Math.sin(rad);
-      const rx = this.sheet.relativeLayoutPx.x / ppf;
-      const ry = this.sheet.relativeLayoutPx.y / ppf;
-      const at = placement.anchorTranslation;
-      this.group.position.set(
-        at.x + rx * cz - ry * sz - this.origin[0],
-        at.y + rx * sz + ry * cz - this.origin[1],
-        at.z - this.origin[2],
-      );
+      const center = sheetToWorld(this.sheet, { x: this.sheet.widthPx150 / 2, y: this.sheet.heightPx150 / 2 }, this.origin);
+      this.group.position.set(center.x, center.y, center.z);
       const sheetRotRad = THREE.MathUtils.degToRad(this.sheet.orientation ?? 0);
       this.group.rotation.set(0, 0, rad + sheetRotRad);
       this.group.scale.setScalar(1);
@@ -393,12 +386,8 @@ export class RenderPdf {
       return;
     }
     const rotation = THREE.MathUtils.degToRad(this.sheet.orientation ?? 0);
-    const ppf = this.pixelsPerFoot();
-    this.group.position.set(
-      this.sheet.relativeLayoutPx.x / ppf,
-      this.sheet.relativeLayoutPx.y / ppf,
-      0,
-    );
+    const center = sheetToWorld(this.sheet, { x: this.sheet.widthPx150 / 2, y: this.sheet.heightPx150 / 2 }, this.origin);
+    this.group.position.set(center.x, center.y, center.z);
     this.group.rotation.set(0, 0, rotation);
     this.group.scale.setScalar(1);
     this.group.visible = this.visibleAll;
@@ -510,7 +499,7 @@ export class RenderPdf {
     const na = this.sheet.northArrow;
     if (!na) return;
 
-    const ppf = this.pixelsPerFoot();
+    const ppf = this.pixelsPerUnit();
     const sheetW = this.sheet.widthPx150;
     const sheetH = this.sheet.heightPx150;
 
@@ -726,7 +715,7 @@ export class RenderPdf {
     this.disposeScaleBarOverlay();
     const sb = this.sheet.scaleBar;
     if (!sb || !sb.visible || sb.realWorldFt === null) return;
-    const ppf = this.pixelsPerFoot();
+    const ppf = this.pixelsPerUnit();
     const sheetW = this.sheet.widthPx150;
     const sheetH = this.sheet.heightPx150;
 
@@ -872,7 +861,7 @@ export class RenderPdf {
     this.disposeKnownDistanceOverlay();
     const kd = this.sheet.knownDistance;
     if (!kd || !kd.visible || kd.realWorldFt === null) return;
-    const ppf = this.pixelsPerFoot();
+    const ppf = this.pixelsPerUnit();
     const sheetW = this.sheet.widthPx150;
     const sheetH = this.sheet.heightPx150;
 
@@ -1027,7 +1016,7 @@ export class RenderPdf {
 
   private buildEdgeOverlay(): void {
     this.disposeEdgeOverlay();
-    const ppf = this.pixelsPerFoot();
+    const ppf = this.pixelsPerUnit();
     const sheetW = this.sheet.widthPx150;
     const sheetH = this.sheet.heightPx150;
 
@@ -1143,7 +1132,7 @@ export class RenderPdf {
 
   private buildTileIndex(): PdfTileState[] {
     const tiles: PdfTileState[] = [];
-    const ppf = this.pixelsPerFoot();
+    const ppf = this.pixelsPerUnit();
     const fullWidthFt = this.sheet.widthPx150 / ppf;
     const fullHeightFt = this.sheet.heightPx150 / ppf;
     const crop = borderCropBounds(this.sheet.borderCrop, this.sheet.widthPx150, this.sheet.heightPx150);
@@ -1333,13 +1322,6 @@ export class RenderPdf {
   private clearLoadedTiles(): void {
     for (const tile of this.tiles) this.disposeTile(tile);
   }
-}
-
-export function pixelsPerFootForSheet(sheet: Pick<PdfRenderableSheet, 'calibration'>): number {
-  const calibration: PdfCalibration | null = sheet.calibration;
-  return calibration?.unit === 'foot' && calibration.pixelsPerUnit > 0
-    ? calibration.pixelsPerUnit
-    : DEFAULT_PIXELS_PER_FOOT;
 }
 
 function borderCropBounds(crop: BorderCrop | null, widthPx: number, heightPx: number): { x: number; y: number; width: number; height: number } {

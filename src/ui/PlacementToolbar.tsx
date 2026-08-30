@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { pixelsPerUnitForSheet, worldToSheet } from '../core/pdf/transform';
 import { useAppStore } from '../state/store';
 import { engineHolder } from './engineHolder';
 import { setPdfPlacement } from './importController';
@@ -8,15 +9,6 @@ type Phase = 'pick-pdf' | 'pick-world' | 'ready';
 
 interface Point3 { x: number; y: number; z: number; }
 interface Point2 { x: number; y: number; }
-
-function worldToSheetPx(world: Point3, wcx: number, wcy: number, ppf: number, sheetW: number, sheetH: number, orientationDeg: number): Point2 {
-  const a = -(orientationDeg * Math.PI) / 180;
-  const dx = world.x - wcx;
-  const dy = world.y - wcy;
-  const rx = dx * Math.cos(a) - dy * Math.sin(a);
-  const ry = dx * Math.sin(a) + dy * Math.cos(a);
-  return { x: rx * ppf + sheetW / 2, y: -ry * ppf + sheetH / 2 };
-}
 
 export function PlacementToolbar({ container }: { container: HTMLElement | null }) {
   const placingPdfHandle = useAppStore((s) => s.placingPdfHandle);
@@ -50,7 +42,7 @@ export function PlacementToolbar({ container }: { container: HTMLElement | null 
       ? state.pdfSheets.filter((s) => s.groupId === sheet.groupId)
       : [sheet];
 
-    const ppfPicked = sheet.calibration?.pixelsPerUnit ?? 100;
+    const ppfPicked = pixelsPerUnitForSheet(sheet);
     const posPicked = engine.getPdfGroupPositionScenePx(sheet.handle);
     const wcxPicked = posPicked ? posPicked.x / ppfPicked : sheet.relativeLayoutPx.x / ppfPicked;
     const wcyPicked = posPicked ? posPicked.y / ppfPicked : sheet.relativeLayoutPx.y / ppfPicked;
@@ -89,11 +81,8 @@ export function PlacementToolbar({ container }: { container: HTMLElement | null 
       if (!pt) return;
 
       if (phase === 'pick-pdf') {
-        const ppf = sheet.calibration?.pixelsPerUnit ?? 100;
-        const pos = engine.getPdfGroupPositionScenePx(sheet.handle);
-        const wcx = pos ? pos.x / ppf : sheet.relativeLayoutPx.x / ppf;
-        const wcy = pos ? pos.y / ppf : sheet.relativeLayoutPx.y / ppf;
-        const sheetPx = worldToSheetPx({ x: pt.x, y: pt.y, z: pt.z }, wcx, wcy, ppf, sheet.widthPx150, sheet.heightPx150, sheet.orientation ?? 0);
+        const origin = engine.getSceneOrigin();
+        const sheetPx = worldToSheet(sheet, { x: pt.x, y: pt.y, z: pt.z }, origin);
         pickedPdfWorldRef.current = { x: pt.x, y: pt.y, z: pt.z };
         pickedPdfSheetPxRef.current = sheetPx;
         setPhase('pick-world');
@@ -112,7 +101,7 @@ export function PlacementToolbar({ container }: { container: HTMLElement | null 
   const statusText =
     phase === 'pick-pdf' ? 'Pick a point on the PDF' :
     phase === 'pick-world' ? 'Pick the target location in the scene' :
-    'Ready — Confirm or Cancel';
+    'Ready - Confirm or Cancel';
 
   return (
     <div className={styles.canvasModeBar} style={{ top: 0, bottom: 'auto', left: 8, right: 8, width: 'auto', maxWidth: 500, margin: '12px auto 0', justifySelf: 'center', zIndex: 20 }}>

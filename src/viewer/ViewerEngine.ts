@@ -614,7 +614,7 @@ export class ViewerEngine {
   getPdfGroupPositionScenePx(handle: string): { x: number; y: number } | null {
     const pdf = this.pdfs.get(handle);
     if (!pdf) return null;
-    const ppf = pdf.pixelsPerFoot();
+    const ppf = pdf.pixelsPerUnit();
     return { x: pdf.group.position.x * ppf, y: pdf.group.position.y * ppf };
   }
 
