@@ -183,6 +183,29 @@ describe('create boundary block snapshot', () => {
     expect(boundaryOnMovedPage.basePoint).not.toEqual(original.basePoint);
   });
 
+  it('stores absolute survey coordinates from a placed page in the millions', () => {
+    const b = boundary({
+      pobSheetPx: { x: 500, y: 400 },
+      courses: [course('east', 90, 25)],
+      tie: undefined,
+    });
+    const sheet = baseSheet({
+      placement: {
+        pairs: [],
+        anchorTranslation: { x: 3_510_094.125, y: 1_572_030.5, z: 42 },
+        anchorRotationDeg: 0,
+        scale: 1,
+        residualFt: null,
+      },
+    });
+
+    const block = createBlock(b, sheet, { id: 'block-absolute' });
+
+    expect(block.basePoint).toEqual({ x: 3_510_094.125, y: 1_572_030.5, z: 0 });
+    expect(block.points[0]).toEqual({ x: 3_510_094.125, y: 1_572_030.5, z: 0 });
+    expect(block.points[1]).toEqual({ x: 3_510_119.125, y: 1_572_030.5, z: 0 });
+  });
+
   it.each([
     ['none', []],
     ['number', ['L1', 'L2']],

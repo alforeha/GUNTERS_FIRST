@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { DxfDataset, GeotiffDataset, PointCloudDataset, SurfaceModel } from '../core/contract';
+import type { BoundaryBlock } from '../core/boundary/block';
 import { computeBBox, type Vec3 } from './geometry';
 import { pickClosestScreenPoint, worldUnitsPerPixel } from './editing';
 import { RenderSurface, type OverlayKind, type ResolvedDisplay } from './RenderSurface';
+import { RenderBoundaryBlock, boundaryBlockWorldBounds } from './RenderBoundaryBlock';
 import { RenderDxf, type DxfDrapeResult, type DxfLayerDisplay } from './RenderDxf';
 import { RenderGeotiff } from './RenderGeotiff';
 import { RenderPdf, type PdfRenderableSheet } from './RenderPdf';
@@ -79,6 +81,7 @@ export class ViewerEngine {
    *  Used to guard resetView() in updatePdfSheet -- only fires when footprint actually changes. */
   private pdfFootprints = new Map<string, string>();
   private pointClouds = new Map<string, RenderPointCloud>();
+  private boundaryBlocks = new Map<string, RenderBoundaryBlock>();
   private handleCounter = 0;
   private activeHandle: string | null = null;
 
@@ -240,6 +243,8 @@ export class ViewerEngine {
     this.pdfs.clear();
     for (const p of this.pointClouds.values()) p.dispose();
     this.pointClouds.clear();
+    for (const block of this.boundaryBlocks.values()) block.dispose();
+    this.boundaryBlocks.clear();
     this.renderer.dispose();
     el.remove();
   }
@@ -363,6 +368,7 @@ export class ViewerEngine {
     }
     if (wasNull) {
       for (const pdf of this.pdfs.values()) pdf.setOrigin(this.sceneOrigin);
+      for (const block of this.boundaryBlocks.values()) block.setOrigin(this.sceneOrigin);
     }
     const handle = `s${++this.handleCounter}`;
     const surface = new RenderSurface(handle, model, this.sceneOrigin);
@@ -380,7 +386,7 @@ export class ViewerEngine {
     surface.dispose();
     this.surfaces.delete(handle);
     if (this.activeHandle === handle) this.activeHandle = null;
-    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0) {
+    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0 && this.boundaryBlocks.size === 0) {
       this.sceneOrigin = null; // next dataset re-anchors the SceneOrigin (R1)
       this.sceneRadius = 0;
     } else {
@@ -403,6 +409,7 @@ export class ViewerEngine {
     }
     if (wasNull) {
       for (const pdf of this.pdfs.values()) pdf.setOrigin(this.sceneOrigin);
+      for (const block of this.boundaryBlocks.values()) block.setOrigin(this.sceneOrigin);
     }
     const handle = `d${++this.handleCounter}`;
     const dxf = new RenderDxf(handle, dataset, this.sceneOrigin, densify);
@@ -419,7 +426,7 @@ export class ViewerEngine {
     if (!dxf) return;
     dxf.dispose();
     this.dxfs.delete(handle);
-    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0) {
+    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0 && this.boundaryBlocks.size === 0) {
       this.sceneOrigin = null;
       this.sceneRadius = 0;
     } else {
@@ -465,6 +472,7 @@ export class ViewerEngine {
     }
     if (wasNull) {
       for (const pdf of this.pdfs.values()) pdf.setOrigin(this.sceneOrigin);
+      for (const block of this.boundaryBlocks.values()) block.setOrigin(this.sceneOrigin);
     }
     const handle = `g${++this.handleCounter}`;
     const geotiff = new RenderGeotiff(
@@ -491,7 +499,7 @@ export class ViewerEngine {
     if (!geotiff) return;
     geotiff.dispose();
     this.geotiffs.delete(handle);
-    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0) {
+    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0 && this.boundaryBlocks.size === 0) {
       this.sceneOrigin = null;
       this.sceneRadius = 0;
     } else {
@@ -554,7 +562,7 @@ export class ViewerEngine {
     pdf.dispose();
     this.pdfs.delete(handle);
     this.pdfFootprints.delete(handle);
-    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0) {
+    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0 && this.boundaryBlocks.size === 0) {
       this.sceneOrigin = null;
       this.sceneRadius = 0;
     } else {
@@ -629,6 +637,7 @@ export class ViewerEngine {
     if (!this.sceneOrigin) this.sceneOrigin = dataset.octree.origin;
     if (wasNull) {
       for (const pdf of this.pdfs.values()) pdf.setOrigin(this.sceneOrigin);
+      for (const block of this.boundaryBlocks.values()) block.setOrigin(this.sceneOrigin);
     }
     const handle = `p${++this.handleCounter}`;
     const pointCloud = new RenderPointCloud(handle, dataset, this.sceneOrigin);
@@ -645,7 +654,7 @@ export class ViewerEngine {
     if (!pointCloud) return;
     pointCloud.dispose();
     this.pointClouds.delete(handle);
-    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0) {
+    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0 && this.boundaryBlocks.size === 0) {
       this.sceneOrigin = null;
       this.sceneRadius = 0;
     } else {
@@ -657,6 +666,52 @@ export class ViewerEngine {
 
   setPointCloudDisplay(handle: string, visible: boolean, pointSize: number): void {
     this.pointClouds.get(handle)?.setDisplay(visible, pointSize);
+    this.updateSceneMetrics();
+    this.requestRender();
+  }
+
+  addBoundaryBlock(block: BoundaryBlock): string {
+    if (this.disposed) throw new Error('ViewerEngine: addBoundaryBlock after dispose');
+    const wasNull = !this.sceneOrigin;
+    if (!this.sceneOrigin) {
+      const bounds = boundaryBlockWorldBounds(block);
+      this.sceneOrigin = bounds.isEmpty() ? [0, 0, 0] : bounds.getCenter(new THREE.Vector3()).toArray() as Vec3;
+    }
+    if (wasNull) {
+      for (const pdf of this.pdfs.values()) pdf.setOrigin(this.sceneOrigin);
+    }
+    const render = new RenderBoundaryBlock(block.id, block, this.sceneOrigin);
+    this.boundaryBlocks.set(block.id, render);
+    this.contentGroup.add(render.group);
+    this.updateSceneMetrics();
+    this.resetView();
+    this.requestRender();
+    return block.id;
+  }
+
+  updateBoundaryBlock(handle: string, block: BoundaryBlock): void {
+    this.boundaryBlocks.get(handle)?.updateBlock(block);
+    this.updateSceneMetrics();
+    this.requestRender();
+  }
+
+  removeBoundaryBlock(handle: string): void {
+    const block = this.boundaryBlocks.get(handle);
+    if (!block) return;
+    block.dispose();
+    this.boundaryBlocks.delete(handle);
+    if (this.surfaces.size === 0 && this.dxfs.size === 0 && this.geotiffs.size === 0 && this.pdfs.size === 0 && this.pointClouds.size === 0 && this.boundaryBlocks.size === 0) {
+      this.sceneOrigin = null;
+      this.sceneRadius = 0;
+    } else {
+      this.updateSceneMetrics();
+      this.resetView();
+    }
+    this.requestRender();
+  }
+
+  setBoundaryBlockVisibility(handle: string, visible: boolean): void {
+    this.boundaryBlocks.get(handle)?.setVisibility(visible);
     this.updateSceneMetrics();
     this.requestRender();
   }
@@ -1246,6 +1301,9 @@ export class ViewerEngine {
     }
     for (const p of this.pointClouds.values()) {
       if (p.group.visible) bounds.union(p.bounds);
+    }
+    for (const block of this.boundaryBlocks.values()) {
+      if (block.group.visible) bounds.union(block.bounds);
     }
     if (bounds.isEmpty()) return null;
     // contentGroup carries the exaggeration matrix — scale Z for framing math.

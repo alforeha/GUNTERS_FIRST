@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { solveWorkspacePlacement } from '../core/workspace/placement';
 import { pixelsPerUnitForSheet, worldToSheet } from '../core/pdf/transform';
 import { useAppStore } from '../state/store';
 import { engineHolder } from './engineHolder';
@@ -33,8 +34,6 @@ export function PlacementToolbar({ container }: { container: HTMLElement | null 
     if (!engine || !sheet || !pickedPdfWorldRef.current || !targetWorldRef.current) return;
     const pw = pickedPdfWorldRef.current;
     const tw = targetWorldRef.current;
-    const deltaX = tw.x - pw.x;
-    const deltaY = tw.y - pw.y;
     const origin = engine.getSceneOrigin();
 
     const state = useAppStore.getState();
@@ -46,10 +45,19 @@ export function PlacementToolbar({ container }: { container: HTMLElement | null 
     const posPicked = engine.getPdfGroupPositionScenePx(sheet.handle);
     const wcxPicked = posPicked ? posPicked.x / ppfPicked : sheet.relativeLayoutPx.x / ppfPicked;
     const wcyPicked = posPicked ? posPicked.y / ppfPicked : sheet.relativeLayoutPx.y / ppfPicked;
-    const calcAnchor = {
-      x: origin[0] + wcxPicked + deltaX - sheet.relativeLayoutPx.x / ppfPicked,
-      y: origin[1] + wcyPicked + deltaY - sheet.relativeLayoutPx.y / ppfPicked,
+    const currentAnchor = {
+      x: origin[0] + wcxPicked - sheet.relativeLayoutPx.x / ppfPicked,
+      y: origin[1] + wcyPicked - sheet.relativeLayoutPx.y / ppfPicked,
       z: 0,
+    };
+    const solved = solveWorkspacePlacement(
+      [{ source: { x: pw.x, y: pw.y, z: 0 }, target: { x: tw.x, y: tw.y, z: 0 } }],
+      currentAnchor,
+    );
+    const calcAnchor = {
+      x: currentAnchor.x + solved.translation.x,
+      y: currentAnchor.y + solved.translation.y,
+      z: currentAnchor.z + solved.translation.z,
     };
     for (const member of members) {
       setPdfPlacement(member.handle, {

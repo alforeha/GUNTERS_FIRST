@@ -8,11 +8,10 @@ import type {
   BoundaryDirectionMode,
 } from './types';
 import { solveBoundaryWorldGeometry, type WorldBoundaryPoint } from './world';
-import type { PdfSheetTransformInput, PdfTransformOrigin } from '../pdf/transform';
+import type { PdfSheetTransformInput } from '../pdf/transform';
 
 export interface CreateBoundaryBlockOptions {
   id?: BoundaryBlockId;
-  origin?: PdfTransformOrigin;
 }
 
 export const BOUNDARY_BLOCK_LABEL_SEPARATOR = '  ';
@@ -24,7 +23,7 @@ export function createBlock(
   sheet: PdfSheetTransformInput,
   options: CreateBoundaryBlockOptions = {},
 ): BoundaryBlock {
-  const solved = solveBoundaryWorldGeometry(boundary, sheet, options.origin);
+  const solved = solveBoundaryWorldGeometry(boundary, sheet);
   const points = solved.worldFrame.tie
     ? [...solved.worldFrame.solved.points.map(flattenWorldPoint), flattenWorldPoint(solved.worldFrame.tie.monumentPoint)]
     : solved.worldFrame.solved.points.map(flattenWorldPoint);

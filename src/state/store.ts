@@ -4,6 +4,9 @@
 // with ViewerEngine calls so the store stays a plain data model.
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
+import type { BoundaryBlock, BoundaryBlockId } from '../core/boundary/block';
+import type { Boundary, BoundaryId } from '../core/boundary/types';
+import type { WorkspaceObjectId } from '../core/workspace/identity';
 import type {
   DetectedFormat,
   DxfDataset,
@@ -124,6 +127,10 @@ function modifiedVertexIdsForSurface(commands: EditCommand[], surfaceId: string 
   return [...ids];
 }
 
+function selectionMatches(selection: WorkspaceObjectId | null, kind: WorkspaceObjectId['kind'], handle: string): boolean {
+  return selection?.kind === kind && selection.handle === handle;
+}
+
 export type EditTool =
   | 'addPoint'
   | 'editPoint'
@@ -193,6 +200,12 @@ export interface GeotiffGroup {
   drapeTarget: string | null;
 }
 
+export type BoundaryDisplayPatch = Partial<Pick<Boundary, 'colour' | 'opacity'>>;
+
+export interface BoundaryBlockEntry extends BoundaryBlock {
+  handle: BoundaryBlockId;
+}
+
 export interface PdfSheetEntry {
   handle: string;
   fileId: string;
@@ -205,6 +218,7 @@ export interface PdfSheetEntry {
   placement: PdfPlacement | null;
   borderCrop: BorderCrop | null;
   blockOuts: BlockOutPolygon[];
+  boundaries?: Boundary[];
   markups: PdfMarkup[];
   northArrow: PdfNorthArrow | null;
   scaleBar: PdfScaleBar | null;
@@ -374,9 +388,12 @@ interface AppState {
   // scene
   surfaces: SurfaceEntry[];
   activeHandle: string | null;
+  selection: WorkspaceObjectId | null;
   importNotes: Record<string, ImportNote>;
   addSurfaceEntry: (s: SurfaceEntry, note?: ImportNote) => void;
   removeSurfaceEntry: (handle: string) => void;
+  setSelection: (selection: WorkspaceObjectId) => void;
+  clearSelection: () => void;
 
   // DXF datasets (docs/08 Phases 3/4/5)
   dxfs: DxfEntry[];
@@ -398,6 +415,15 @@ interface AppState {
   addPdfGroup: (group: PdfGroupEntry) => void;
   removePdfSheet: (handle: string) => void;
   patchPdfSheet: (handle: string, patch: Partial<Omit<PdfSheetEntry, 'handle'>>) => void;
+  addBoundaryToPdfSheet: (sheetHandle: string, boundary: Boundary) => void;
+  patchBoundaryOnPdfSheet: (
+    sheetHandle: string,
+    boundaryId: BoundaryId,
+    patch: Partial<Omit<Boundary, 'id'>>,
+  ) => void;
+  removeBoundaryFromPdfSheet: (sheetHandle: string, boundaryId: BoundaryId) => void;
+  setBoundaryVisibilityOnPdfSheet: (sheetHandle: string, boundaryId: BoundaryId, visible: boolean) => void;
+  setBoundaryDisplayOnPdfSheet: (sheetHandle: string, boundaryId: BoundaryId, display: BoundaryDisplayPatch) => void;
   patchPdfGroup: (id: string, patch: Partial<Omit<PdfGroupEntry, 'id' | 'sheetIds'>>) => void;
   reorderPdfGroupSheets: (groupId: string, nextSheetIds: string[]) => void;
   removePdfGroup: (id: string) => void;
@@ -405,6 +431,11 @@ interface AppState {
   addPointCloudEntry: (entry: PointCloudEntry, note?: ImportNote) => void;
   removePointCloudEntry: (handle: string) => void;
   patchPointCloudEntry: (handle: string, patch: Partial<Omit<PointCloudEntry, 'handle'>>) => void;
+  boundaryBlocks: BoundaryBlockEntry[];
+  addBoundaryBlockEntry: (entry: BoundaryBlockEntry) => void;
+  removeBoundaryBlockEntry: (handle: BoundaryBlockId) => void;
+  patchBoundaryBlockEntry: (handle: BoundaryBlockId, patch: Partial<Omit<BoundaryBlockEntry, 'handle' | 'id'>>) => void;
+  setBoundaryBlockVisibility: (handle: BoundaryBlockId, visible: boolean) => void;
   /** DXF tab quick controls: master gate + densification (ft) — scene-level, non-destructive */
   dxfMasterOn: boolean;
   setDxfMasterOn: (on: boolean) => void;
@@ -508,6 +539,7 @@ export const useAppStore = create<AppState>()(
 
     surfaces: [],
     activeHandle: null,
+    selection: null,
     importNotes: {},
     addSurfaceEntry: (entry, note) =>
       set((s) => ({
@@ -527,6 +559,7 @@ export const useAppStore = create<AppState>()(
           surfaces,
           importNotes,
           activeHandle,
+          selection: selectionMatches(s.selection, 'surface', handle) ? null : s.selection,
           notesHandle: s.notesHandle === handle ? null : s.notesHandle,
           editSurfaceHandle: editingThis ? null : s.editSurfaceHandle,
           editSelection: editingThis ? null : s.editSelection,
@@ -538,6 +571,12 @@ export const useAppStore = create<AppState>()(
         };
       }),
     setActive: (handle) => set({ activeHandle: handle }),
+    setSelection: (selection) =>
+      set((s) => ({
+        selection,
+        activeHandle: selection.kind === 'surface' ? selection.handle : s.activeHandle,
+      })),
+    clearSelection: () => set({ selection: null }),
     editSurfaceHandle: null,
     editSelection: null,
     editUndoStack: [],
@@ -632,6 +671,7 @@ export const useAppStore = create<AppState>()(
         return {
           dxfs: s.dxfs.filter((d) => d.handle !== handle),
           importNotes,
+          selection: selectionMatches(s.selection, 'dxf', handle) ? null : s.selection,
           notesHandle: s.notesHandle === handle ? null : s.notesHandle,
         };
       }),
@@ -658,12 +698,17 @@ export const useAppStore = create<AppState>()(
       set((s) => {
         const importNotes = { ...s.importNotes };
         delete importNotes[handle];
+        const geotiffGroups = s.geotiffGroups
+          .map((group) => ({ ...group, handles: group.handles.filter((item) => item !== handle) }))
+          .filter((group) => group.handles.length > 1);
+        const selectedGroupStillExists =
+          s.selection?.kind !== 'geotiffGroup' || geotiffGroups.some((group) => group.id === s.selection?.handle);
         return {
           geotiffs: s.geotiffs.filter((g) => g.handle !== handle),
-          geotiffGroups: s.geotiffGroups
-            .map((group) => ({ ...group, handles: group.handles.filter((item) => item !== handle) }))
-            .filter((group) => group.handles.length > 1),
+          geotiffGroups,
           importNotes,
+          selection:
+            selectionMatches(s.selection, 'geotiff', handle) || !selectedGroupStillExists ? null : s.selection,
           notesHandle: s.notesHandle === handle ? null : s.notesHandle,
         };
       }),
@@ -678,6 +723,7 @@ export const useAppStore = create<AppState>()(
     removeGeotiffGroup: (id) =>
       set((s) => ({
         geotiffGroups: s.geotiffGroups.filter((group) => group.id !== id),
+        selection: selectionMatches(s.selection, 'geotiffGroup', id) ? null : s.selection,
       })),
     patchGeotiffGroup: (id, patch) =>
       set((s) => ({
@@ -705,15 +751,19 @@ export const useAppStore = create<AppState>()(
       set((s) => {
         const importNotes = { ...s.importNotes };
         delete importNotes[handle];
+        const pdfGroups = s.pdfGroups
+          .map((group) => ({
+            ...group,
+            sheetIds: group.sheetIds.filter((id) => id !== handle),
+          }))
+          .filter((group) => group.sheetIds.length > 1);
+        const selectedGroupStillExists =
+          s.selection?.kind !== 'pdfGroup' || pdfGroups.some((group) => group.id === s.selection?.handle);
         return {
           pdfSheets: s.pdfSheets.filter((sheet) => sheet.handle !== handle),
-          pdfGroups: s.pdfGroups
-            .map((group) => ({
-              ...group,
-              sheetIds: group.sheetIds.filter((id) => id !== handle),
-            }))
-            .filter((group) => group.sheetIds.length > 1),
+          pdfGroups,
           importNotes,
+          selection: selectionMatches(s.selection, 'pdfSheet', handle) || !selectedGroupStillExists ? null : s.selection,
           activeSceneObjectHandle: s.activeSceneObjectHandle === handle ? null : s.activeSceneObjectHandle,
           activePdfSceneKind: s.activeSceneObjectHandle === handle ? null : s.activePdfSceneKind,
           sceneMode: s.activeSceneObjectHandle === handle ? 'world3d' : s.sceneMode,
@@ -723,6 +773,59 @@ export const useAppStore = create<AppState>()(
     patchPdfSheet: (handle, patch) =>
       set((s) => ({
         pdfSheets: s.pdfSheets.map((sheet) => (sheet.handle === handle ? { ...sheet, ...patch } : sheet)),
+      })),
+    addBoundaryToPdfSheet: (sheetHandle, boundary) =>
+      set((s) => ({
+        pdfSheets: s.pdfSheets.map((sheet) =>
+          sheet.handle === sheetHandle ? { ...sheet, boundaries: [...(sheet.boundaries ?? []), boundary] } : sheet,
+        ),
+      })),
+    patchBoundaryOnPdfSheet: (sheetHandle, boundaryId, patch) =>
+      set((s) => ({
+        pdfSheets: s.pdfSheets.map((sheet) =>
+          sheet.handle === sheetHandle
+            ? {
+                ...sheet,
+                boundaries: (sheet.boundaries ?? []).map((boundary) =>
+                  boundary.id === boundaryId ? { ...boundary, ...patch } : boundary,
+                ),
+              }
+            : sheet,
+        ),
+      })),
+    removeBoundaryFromPdfSheet: (sheetHandle, boundaryId) =>
+      set((s) => ({
+        pdfSheets: s.pdfSheets.map((sheet) =>
+          sheet.handle === sheetHandle
+            ? { ...sheet, boundaries: (sheet.boundaries ?? []).filter((boundary) => boundary.id !== boundaryId) }
+            : sheet,
+        ),
+      })),
+    setBoundaryVisibilityOnPdfSheet: (sheetHandle, boundaryId, visible) =>
+      set((s) => ({
+        pdfSheets: s.pdfSheets.map((sheet) =>
+          sheet.handle === sheetHandle
+            ? {
+                ...sheet,
+                boundaries: (sheet.boundaries ?? []).map((boundary) =>
+                  boundary.id === boundaryId ? { ...boundary, visible } : boundary,
+                ),
+              }
+            : sheet,
+        ),
+      })),
+    setBoundaryDisplayOnPdfSheet: (sheetHandle, boundaryId, display) =>
+      set((s) => ({
+        pdfSheets: s.pdfSheets.map((sheet) =>
+          sheet.handle === sheetHandle
+            ? {
+                ...sheet,
+                boundaries: (sheet.boundaries ?? []).map((boundary) =>
+                  boundary.id === boundaryId ? { ...boundary, ...display } : boundary,
+                ),
+              }
+            : sheet,
+        ),
       })),
     patchPdfGroup: (id, patch) =>
       set((s) => ({
@@ -737,6 +840,7 @@ export const useAppStore = create<AppState>()(
     removePdfGroup: (id) =>
       set((s) => ({
         pdfGroups: s.pdfGroups.filter((group) => group.id !== id),
+        selection: selectionMatches(s.selection, 'pdfGroup', id) ? null : s.selection,
       })),
     pointClouds: [],
     addPointCloudEntry: (entry, note) =>
@@ -751,12 +855,34 @@ export const useAppStore = create<AppState>()(
         return {
           pointClouds: s.pointClouds.filter((cloud) => cloud.handle !== handle),
           importNotes,
+          selection: selectionMatches(s.selection, 'pointCloud', handle) ? null : s.selection,
           notesHandle: s.notesHandle === handle ? null : s.notesHandle,
         };
       }),
     patchPointCloudEntry: (handle, patch) =>
       set((s) => ({
         pointClouds: s.pointClouds.map((cloud) => (cloud.handle === handle ? { ...cloud, ...patch } : cloud)),
+      })),
+    // Boundary blocks store absolute survey coordinates. SceneOrigin is subtracted by renderers.
+    boundaryBlocks: [],
+    addBoundaryBlockEntry: (entry) => {
+      if (entry.handle !== entry.id) throw new Error('boundary block handle must match id');
+      set((s) => ({
+        boundaryBlocks: [...s.boundaryBlocks, entry],
+      }));
+    },
+    removeBoundaryBlockEntry: (handle) =>
+      set((s) => ({
+        boundaryBlocks: s.boundaryBlocks.filter((block) => block.handle !== handle),
+        selection: selectionMatches(s.selection, 'boundaryBlock', handle) ? null : s.selection,
+      })),
+    patchBoundaryBlockEntry: (handle, patch) =>
+      set((s) => ({
+        boundaryBlocks: s.boundaryBlocks.map((block) => (block.handle === handle ? { ...block, ...patch } : block)),
+      })),
+    setBoundaryBlockVisibility: (handle, visible) =>
+      set((s) => ({
+        boundaryBlocks: s.boundaryBlocks.map((block) => (block.handle === handle ? { ...block, visible } : block)),
       })),
     dxfMasterOn: true,
     setDxfMasterOn: (on) => set({ dxfMasterOn: on }),

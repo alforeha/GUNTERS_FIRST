@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { createWorkspaceObjectId, workspaceObjectIdsEqual, type WorkspaceObjectKind } from '../core/workspace/identity';
 import { useAppStore, type PdfSheetEntry } from '../state/store';
 import { enqueueFiles } from './importController';
 import { DatasetSection } from './left-panel/DatasetSection';
@@ -29,9 +30,11 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
   const pdfSheets = useAppStore((s) => s.pdfSheets);
   const pdfGroups = useAppStore((s) => s.pdfGroups);
   const pointClouds = useAppStore((s) => s.pointClouds);
+  const selection = useAppStore((s) => s.selection);
+  const setSelection = useAppStore((s) => s.setSelection);
+  const clearSelection = useAppStore((s) => s.clearSelection);
   const [batchOpen, setBatchOpen] = useState(false);
   const [pdfGroupOpen, setPdfGroupOpen] = useState(false);
-  const [expandedHandle, setExpandedHandle] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const groupedHandles = new Set(geotiffGroups.flatMap((group) => group.handles));
   const ungroupedGeotiffs = geotiffs.filter((entry) => !groupedHandles.has(entry.handle));
@@ -45,11 +48,15 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
     else ungroupedPdfDocs.set(sheet.fileId, [sheet]);
   }
 
-  const toggleExpand = (handle: string) => {
-    setExpandedHandle((prev) => (prev === handle ? null : handle));
+  const isSelected = (kind: WorkspaceObjectKind, handle: string) =>
+    workspaceObjectIdsEqual(selection, createWorkspaceObjectId(kind, handle));
+
+  const toggleExpand = (kind: WorkspaceObjectKind, handle: string) => {
+    if (isSelected(kind, handle)) clearSelection();
+    else setSelection(createWorkspaceObjectId(kind, handle));
   };
 
-  const anyExpanded = expandedHandle !== null;
+  const anyExpanded = selection !== null;
 
   const surfaceHandles = new Set(surfaces.map((s) => s.handle));
   const dxfHandles = new Set(dxfs.map((d) => d.handle));
@@ -59,39 +66,15 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
   const pdfDocHandles = new Set([...ungroupedPdfDocs.values()].map((pages) => pages[0]!.handle));
   const pointCloudHandles = new Set(pointClouds.map((p) => p.handle));
 
-  const surfaceSectionExpanded = anyExpanded && surfaceHandles.has(expandedHandle!);
-  const dxfSectionExpanded = anyExpanded && dxfHandles.has(expandedHandle!);
-  const geotiffSectionExpanded = anyExpanded && (geotiffGroupHandles.has(expandedHandle!) || geotiffHandles.has(expandedHandle!));
-  const pdfSectionExpanded = anyExpanded && (pdfGroupHandles.has(expandedHandle!) || pdfDocHandles.has(expandedHandle!));
-  const pointCloudSectionExpanded = anyExpanded && pointCloudHandles.has(expandedHandle!);
-
-  const allValidExpandedHandles = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of surfaces) set.add(s.handle);
-    for (const d of dxfs) set.add(d.handle);
-    for (const g of geotiffGroups) set.add(g.id);
-    const geoGrouped = new Set(geotiffGroups.flatMap((g) => g.handles));
-    for (const g of geotiffs) {
-      if (!geoGrouped.has(g.handle)) set.add(g.handle);
-    }
-    for (const g of pdfGroups) set.add(g.id);
-    const pdfGrouped = new Set(pdfGroups.flatMap((g) => g.sheetIds));
-    const seenPdfFiles = new Set<string>();
-    for (const s of pdfSheets) {
-      if (!pdfGrouped.has(s.handle) && !seenPdfFiles.has(s.fileId)) {
-        set.add(s.handle);
-        seenPdfFiles.add(s.fileId);
-      }
-    }
-    for (const p of pointClouds) set.add(p.handle);
-    return set;
-  }, [surfaces, dxfs, geotiffGroups, geotiffs, pdfGroups, pdfSheets, pointClouds]);
-
-  useEffect(() => {
-    if (expandedHandle !== null && !allValidExpandedHandles.has(expandedHandle)) {
-      setExpandedHandle(null);
-    }
-  }, [expandedHandle, allValidExpandedHandles]);
+  const surfaceSectionExpanded = selection?.kind === 'surface' && surfaceHandles.has(selection.handle);
+  const dxfSectionExpanded = selection?.kind === 'dxf' && dxfHandles.has(selection.handle);
+  const geotiffSectionExpanded =
+    (selection?.kind === 'geotiffGroup' && geotiffGroupHandles.has(selection.handle)) ||
+    (selection?.kind === 'geotiff' && geotiffHandles.has(selection.handle));
+  const pdfSectionExpanded =
+    (selection?.kind === 'pdfGroup' && pdfGroupHandles.has(selection.handle)) ||
+    (selection?.kind === 'pdfSheet' && pdfDocHandles.has(selection.handle));
+  const pointCloudSectionExpanded = selection?.kind === 'pointCloud' && pointCloudHandles.has(selection.handle);
 
   return (
     <aside
@@ -127,17 +110,17 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
                 <DatasetSection
                   title="Surfaces"
                   sectionExpanded={surfaceSectionExpanded}
-                  onSectionCollapse={() => setExpandedHandle(null)}
+                  onSectionCollapse={clearSelection}
                 >
                   <div style={anyExpanded ? { display: 'none' } : undefined}>
                     <SurfaceMasterBar />
                   </div>
                   {surfaces.map((entry) => (
-                    <div key={entry.handle} style={anyExpanded && expandedHandle !== entry.handle ? { display: 'none' } : undefined}>
+                    <div key={entry.handle} style={anyExpanded && !isSelected('surface', entry.handle) ? { display: 'none' } : undefined}>
                       <SurfaceRow
                         entry={entry}
-                        isExpanded={expandedHandle === entry.handle}
-                        onToggle={() => toggleExpand(entry.handle)}
+                        isExpanded={isSelected('surface', entry.handle)}
+                        onToggle={() => toggleExpand('surface', entry.handle)}
                       />
                     </div>
                   ))}
@@ -149,18 +132,18 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
                 <DatasetSection
                   title="DXF Files"
                   sectionExpanded={dxfSectionExpanded}
-                  onSectionCollapse={() => setExpandedHandle(null)}
+                  onSectionCollapse={clearSelection}
                 >
                   <div style={anyExpanded ? { display: 'none' } : undefined}>
                     <DxfMasterBar />
                   </div>
                   {dxfs.map((entry) => (
-                    <div key={entry.handle} style={anyExpanded && expandedHandle !== entry.handle ? { display: 'none' } : undefined}>
+                    <div key={entry.handle} style={anyExpanded && !isSelected('dxf', entry.handle) ? { display: 'none' } : undefined}>
                       <DxfRow
                         entry={entry}
                         surfaces={surfaces.map((surface) => ({ handle: surface.handle, name: surface.name }))}
-                        isExpanded={expandedHandle === entry.handle}
-                        onToggle={() => toggleExpand(entry.handle)}
+                        isExpanded={isSelected('dxf', entry.handle)}
+                        onToggle={() => toggleExpand('dxf', entry.handle)}
                       />
                     </div>
                   ))}
@@ -179,26 +162,26 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
                   ) : null
                 }
                 sectionExpanded={geotiffSectionExpanded}
-                onSectionCollapse={() => setExpandedHandle(null)}
+                onSectionCollapse={clearSelection}
               >
                 {geotiffGroups.map((group) => (
-                  <div key={group.id} style={anyExpanded && expandedHandle !== group.id ? { display: 'none' } : undefined}>
+                  <div key={group.id} style={anyExpanded && !isSelected('geotiffGroup', group.id) ? { display: 'none' } : undefined}>
                     <GeotiffGroupRow
                       group={group}
                       entries={geotiffs.filter((entry) => group.handles.includes(entry.handle))}
                       surfaces={surfaces.map((surface) => ({ handle: surface.handle, name: surface.name }))}
-                      isExpanded={expandedHandle === group.id}
-                      onToggle={() => toggleExpand(group.id)}
+                      isExpanded={isSelected('geotiffGroup', group.id)}
+                      onToggle={() => toggleExpand('geotiffGroup', group.id)}
                     />
                   </div>
                 ))}
                 {ungroupedGeotiffs.map((entry) => (
-                  <div key={entry.handle} style={anyExpanded && expandedHandle !== entry.handle ? { display: 'none' } : undefined}>
+                  <div key={entry.handle} style={anyExpanded && !isSelected('geotiff', entry.handle) ? { display: 'none' } : undefined}>
                     <GeotiffRow
                       entry={entry}
                       surfaces={surfaces.map((surface) => ({ handle: surface.handle, name: surface.name }))}
-                      isExpanded={expandedHandle === entry.handle}
-                      onToggle={() => toggleExpand(entry.handle)}
+                      isExpanded={isSelected('geotiff', entry.handle)}
+                      onToggle={() => toggleExpand('geotiff', entry.handle)}
                     />
                   </div>
                 ))}
@@ -217,18 +200,18 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
                   ) : null
                 }
                 sectionExpanded={pdfSectionExpanded}
-                onSectionCollapse={() => setExpandedHandle(null)}
+                onSectionCollapse={clearSelection}
                 sectionColor={PDF_TYPE_COLOR}
               >
                 {pdfGroups.map((group) => (
-                  <div key={group.id} style={anyExpanded && expandedHandle !== group.id ? { display: 'none' } : undefined}>
+                  <div key={group.id} style={anyExpanded && !isSelected('pdfGroup', group.id) ? { display: 'none' } : undefined}>
                     <PdfGroupRow
                       group={group}
                       entries={group.sheetIds
                         .map((id) => pdfSheets.find((entry) => entry.handle === id))
                         .filter((entry): entry is PdfSheetEntry => !!entry)}
-                      isExpanded={expandedHandle === group.id}
-                      onToggle={() => toggleExpand(group.id)}
+                      isExpanded={isSelected('pdfGroup', group.id)}
+                      onToggle={() => toggleExpand('pdfGroup', group.id)}
                       sectionColor={PDF_TYPE_COLOR}
                     />
                   </div>
@@ -236,12 +219,12 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
                 {[...ungroupedPdfDocs.values()].map((pages) => {
                   const docHandle = pages[0]!.handle;
                   return (
-                    <div key={docHandle} style={anyExpanded && expandedHandle !== docHandle ? { display: 'none' } : undefined}>
+                    <div key={docHandle} style={anyExpanded && !isSelected('pdfSheet', docHandle) ? { display: 'none' } : undefined}>
                       <PdfSheetRow
                         entry={pages[0]!}
                         pages={pages}
-                        isExpanded={expandedHandle === docHandle}
-                        onToggle={() => toggleExpand(docHandle)}
+                        isExpanded={isSelected('pdfSheet', docHandle)}
+                        onToggle={() => toggleExpand('pdfSheet', docHandle)}
                         sectionColor={PDF_TYPE_COLOR}
                       />
                     </div>
@@ -255,14 +238,14 @@ export function LeftPanel({ sizeClass }: { sizeClass: string }) {
                 <DatasetSection
                   title="Point Clouds"
                   sectionExpanded={pointCloudSectionExpanded}
-                  onSectionCollapse={() => setExpandedHandle(null)}
+                  onSectionCollapse={clearSelection}
                 >
                   {pointClouds.map((entry) => (
-                    <div key={entry.handle} style={anyExpanded && expandedHandle !== entry.handle ? { display: 'none' } : undefined}>
+                    <div key={entry.handle} style={anyExpanded && !isSelected('pointCloud', entry.handle) ? { display: 'none' } : undefined}>
                       <PointCloudRow
                         entry={entry}
-                        isExpanded={expandedHandle === entry.handle}
-                        onToggle={() => toggleExpand(entry.handle)}
+                        isExpanded={isSelected('pointCloud', entry.handle)}
+                        onToggle={() => toggleExpand('pointCloud', entry.handle)}
                       />
                     </div>
                   ))}

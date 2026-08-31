@@ -16,6 +16,7 @@ export { DEFAULT_SURFACE_COLOR, DEFAULT_BOUNDARY_COLOR } from './RenderSurface';
 export type { OverlayKind, ResolvedDisplay, ResolvedElement } from './RenderSurface';
 export { DEFAULT_DENSIFY_FT, DRAPE_OFFSET_FT, densifyPolyline } from './RenderDxf';
 export type { DxfDrapeResult, DxfLayerDisplay } from './RenderDxf';
+export { RenderBoundaryBlock, boundaryBlockWorldBounds } from './RenderBoundaryBlock';
 export { LABEL_CAP } from './labels';
 export { generateTestMesh } from './synthetic';
 export {
