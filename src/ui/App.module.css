@@ -1020,6 +1020,14 @@
   padding: 5px 10px;
 }
 
+.viewPresetStatus {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.4;
+  margin: -2px 0 8px;
+}
+
 .sliderRow {
   display: flex;
   gap: 10px;

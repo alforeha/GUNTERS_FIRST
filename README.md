@@ -17,6 +17,12 @@ npm run build     # typecheck (tsc --noEmit) + production build
 npm run lint      # eslint
 ```
 
+## Presentation view presets (local authoring)
+
+In the viewer's left panel, use **Save view** to download a `.gunters-view.json` preset. It records the current Top/3D camera, scene lighting and exaggeration, layer visibility and styling, point-cloud class filters, and PDF/image placement and opacity. The preset may contain source filenames, survey coordinates, and PDF annotations, so keep it private.
+
+To restore it later, import the same source files into the viewer, finish their import dialogs, then choose **Load view**. The viewer checks source names, sizes, and basic dataset shapes before applying any settings. The preset does not contain the datasets or a public web-ready package; those are a later export step. Save from the world view while not editing a surface.
+
 ## UI (Sprint 3 — docs/07)
 
 - **Header:** title + About · Privacy · Contact only. No File/View/Tools — all workflow goes

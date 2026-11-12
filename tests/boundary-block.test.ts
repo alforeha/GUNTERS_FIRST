@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyBoundaryBlockTransform,
   createBoundaryBlock,
+  deriveBoundaryBlockLabels,
   hasBoundaryBlockScale,
   type BoundaryBlock,
   type BoundaryBlockInput,
@@ -17,8 +18,8 @@ const BASE_INPUT: BoundaryBlockInput = {
     { x: 13, y: 24, z: 0 },
   ],
   segments: [
-    { startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1' },
-    { startIndex: 1, endIndex: 2, layer: 'REFERENCE', courseId: 'c2' },
+    { startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1', recordDirection: 90, recordDistance: 3 },
+    { startIndex: 1, endIndex: 2, layer: 'REFERENCE', courseId: 'c2', recordDirection: 0, recordDistance: 4 },
   ],
   basePoint: { x: 10, y: 20, z: 0 },
   monuments: [
@@ -29,10 +30,8 @@ const BASE_INPUT: BoundaryBlockInput = {
       description: 'Found iron pin',
     },
   ],
-  labels: [
-    { text: 'N 90 E 3.00', segmentIndex: 0 },
-    { text: 'N 0 E 4.00', segmentIndex: 1 },
-  ],
+  labelMode: 'direction-distance',
+  directionMode: 'bearing',
   visible: true,
   colour: '#ffcc00',
   opacity: 0.75,
@@ -49,6 +48,10 @@ describe('boundary block contract', () => {
 
     expect(block).toEqual({
       ...BASE_INPUT,
+      labels: [
+        { text: 'E  3.00', segmentIndex: 0 },
+        { text: 'N  4.00', segmentIndex: 1 },
+      ],
       transform: {
         translation: { x: 0, y: 0, z: 0 },
         rotationDeg: 0,
@@ -136,14 +139,49 @@ describe('boundary block contract', () => {
     ).toThrow(/scale/);
   });
 
-  it('does not change flattened labels when a block is scaled', () => {
+  it('derives labels from record values and does not change them when a block is scaled', () => {
     const block = blockWith({ translation: { x: 0, y: 0, z: 0 }, rotationDeg: 0, scale: 2 });
 
     expect(applyBoundaryBlockTransform(block).points[1]).toEqual({ x: 16, y: 20, z: 0 });
     expect(block.labels).toEqual([
-      { text: 'N 90 E 3.00', segmentIndex: 0 },
-      { text: 'N 0 E 4.00', segmentIndex: 1 },
+      { text: 'E  3.00', segmentIndex: 0 },
+      { text: 'N  4.00', segmentIndex: 1 },
     ]);
+    expect(applyBoundaryBlockTransform(block).labels).toEqual(block.labels);
+  });
+
+  it('changes derived label text when the block label style changes', () => {
+    const block = createBoundaryBlock(BASE_INPUT);
+
+    expect(deriveBoundaryBlockLabels({ ...block, labelMode: 'distance' })).toEqual([
+      { text: '3.00', segmentIndex: 0 },
+      { text: '4.00', segmentIndex: 1 },
+    ]);
+    expect(deriveBoundaryBlockLabels({ ...block, directionMode: 'azimuth' })).toEqual([
+      { text: '90.0  3.00', segmentIndex: 0 },
+      { text: '0.0  4.00', segmentIndex: 1 },
+    ]);
+  });
+
+  it('keeps tie record values on the segment but never numbers or labels the tie', () => {
+    const block = createBoundaryBlock({
+      ...BASE_INPUT,
+      points: [...BASE_INPUT.points, { x: 9, y: 19, z: 0 }],
+      segments: [
+        ...BASE_INPUT.segments,
+        { startIndex: 3, endIndex: 0, layer: 'REFERENCE', recordDirection: 270, recordDistance: 12.5 },
+      ],
+    });
+
+    expect(block.segments[2]).toEqual({
+      startIndex: 3,
+      endIndex: 0,
+      layer: 'REFERENCE',
+      recordDirection: 270,
+      recordDistance: 12.5,
+    });
+    expect(block.labels).toHaveLength(2);
+    expect(block.labels.map((label) => label.segmentIndex)).toEqual([0, 1]);
   });
 
   it('is independent from the object used to build it', () => {
@@ -155,10 +193,17 @@ describe('boundary block contract', () => {
     input.basePoint.x = 999;
     input.monuments[0]!.pointIndex = 1;
     input.monuments[0]!.description = 'Changed';
-    input.labels[0]!.text = 'Changed';
+    input.labelMode = 'distance';
 
     expect(block.points[0]).toEqual({ x: 10, y: 20, z: 0 });
-    expect(block.segments[0]).toEqual({ startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1' });
+    expect(block.segments[0]).toEqual({
+      startIndex: 0,
+      endIndex: 1,
+      layer: 'BOUNDARY',
+      courseId: 'c1',
+      recordDirection: 90,
+      recordDistance: 3,
+    });
     expect(block.basePoint).toEqual({ x: 10, y: 20, z: 0 });
     expect(block.monuments[0]).toEqual({
       pointIndex: 2,
@@ -166,7 +211,7 @@ describe('boundary block contract', () => {
       typeId: 'iron-pin',
       description: 'Found iron pin',
     });
-    expect(block.labels[0]).toEqual({ text: 'N 90 E 3.00', segmentIndex: 0 });
+    expect(block.labels[0]).toEqual({ text: 'E  3.00', segmentIndex: 0 });
   });
 
   it('creates separate blocks with distinct caller-supplied ids from identical source values', () => {

@@ -1,11 +1,29 @@
+import { useRef, useState } from 'react';
 import { useAppStore } from '../../state/store';
 import { setExaggeration, setSun } from '../importController';
+import { downloadPresentationView, loadPresentationViewFile } from '../presentationController';
 import styles from '../App.module.css';
 
 export function TopSection({ onOpenClick }: { onOpenClick: () => void }) {
   const exaggeration = useAppStore((s) => s.exaggeration);
   const sunAzimuth = useAppStore((s) => s.sunAzimuth);
   const sunAltitude = useAppStore((s) => s.sunAltitude);
+  const hasContent = useAppStore((s) =>
+    s.surfaces.length + s.dxfs.length + s.geotiffs.length + s.pdfSheets.length + s.pointClouds.length > 0,
+  );
+  const presetInput = useRef<HTMLInputElement>(null);
+  const [viewMessage, setViewMessage] = useState('');
+
+  const saveView = () => {
+    const name = window.prompt('Name this presentation view', 'Presentation view');
+    if (name === null) return;
+    try {
+      const fileName = downloadPresentationView(name);
+      setViewMessage(`Saved ${fileName}. Keep this private; it may contain source names, coordinates, and annotations.`);
+    } catch (error) {
+      setViewMessage(error instanceof Error ? error.message : 'Could not save this view.');
+    }
+  };
 
   return (
     <div className={styles.topSection}>
@@ -14,6 +32,33 @@ export function TopSection({ onOpenClick }: { onOpenClick: () => void }) {
           Open...
         </button>
       </div>
+      <div className={styles.topRow}>
+        <button type="button" className={styles.actionBtn} onClick={saveView} disabled={!hasContent}>
+          Save view
+        </button>
+        <button type="button" className={styles.actionBtn} onClick={() => presetInput.current?.click()}>
+          Load view...
+        </button>
+        <input
+          ref={presetInput}
+          type="file"
+          accept=".json,.gunters-view.json,application/json"
+          hidden
+          aria-label="Load presentation view"
+          onChange={async (event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            try {
+              const name = await loadPresentationViewFile(file);
+              setViewMessage(`Restored “${name}”.`);
+            } catch (error) {
+              setViewMessage(error instanceof Error ? error.message : 'Could not load this view.');
+            }
+          }}
+        />
+      </div>
+      {viewMessage && <div className={styles.viewPresetStatus} role="status">{viewMessage}</div>}
       <div className={styles.sliderRow}>
         <label className={styles.sliderLabel} title="Vertical exaggeration (Z scale)">
           VE {exaggeration.toFixed(1)}x

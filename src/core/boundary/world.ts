@@ -1,8 +1,15 @@
 import { computeBoundaryClosure, type BoundaryClosure } from './closure';
+import { deriveBoundaryCourseLabel } from './labels';
 import { solveBoundaryCourses, type SolvedBoundary, type SolvedBoundaryPoint } from './solve';
 import { solveBoundaryTie, type SolvedBoundaryTie } from './tie';
 import type { Boundary, BoundarySheetPoint } from './types';
-import { sheetToWorld, type PdfSheetTransformInput, type PdfTransformOrigin, type PdfTransformPoint3 } from '../pdf/transform';
+import {
+  sheetToWorld,
+  worldToSheet,
+  type PdfSheetTransformInput,
+  type PdfTransformOrigin,
+  type PdfTransformPoint3,
+} from '../pdf/transform';
 
 export type WorldBoundaryPoint = PdfTransformPoint3;
 
@@ -50,6 +57,43 @@ export interface SolvedBoundaryWorldGeometry {
   worldFrame: BoundaryWorldFrame;
 }
 
+export interface SheetBoundarySegment {
+  courseId: string;
+  layer: 'BOUNDARY' | 'REFERENCE';
+  startPoint: BoundarySheetPoint;
+  endPoint: BoundarySheetPoint;
+}
+
+export interface SheetBoundaryCourseEndpoint {
+  courseId: string;
+  startPoint: BoundarySheetPoint;
+  endPoint: BoundarySheetPoint;
+}
+
+export interface SheetSolvedBoundary {
+  points: BoundarySheetPoint[];
+  segments: SheetBoundarySegment[];
+  courseEndpoints: SheetBoundaryCourseEndpoint[];
+}
+
+export interface SheetSolvedBoundaryTie {
+  layer: 'REFERENCE';
+  pobPoint: BoundarySheetPoint;
+  monumentPoint: BoundarySheetPoint;
+}
+
+export interface SheetBoundaryLabel {
+  text: string;
+  segmentIndex: number;
+}
+
+export interface SolvedBoundarySheetGeometry {
+  pob: BoundarySheetPoint;
+  solved: SheetSolvedBoundary;
+  tie: SheetSolvedBoundaryTie | null;
+  labels: SheetBoundaryLabel[];
+}
+
 const RECORD_POB: BoundarySheetPoint = { x: 0, y: 0 };
 const DEGREES_TO_RADIANS = Math.PI / 180;
 
@@ -78,6 +122,51 @@ export function solveBoundaryWorldGeometry(
       solved: rotateSolvedBoundary(recordSolved, rotationRad, worldPob),
       tie: recordTie ? rotateSolvedTie(recordTie, rotationRad, worldPob) : null,
     },
+  };
+}
+
+export function solveBoundarySheetGeometry(
+  boundary: Boundary,
+  sheet: PdfSheetTransformInput,
+  origin?: PdfTransformOrigin,
+): SolvedBoundarySheetGeometry {
+  const solved = solveBoundaryWorldGeometry(boundary, sheet, origin);
+  return {
+    pob: worldToSheet(sheet, solved.worldFrame.pob, origin),
+    solved: {
+      points: solved.worldFrame.solved.points.map((point) => worldToSheet(sheet, point, origin)),
+      segments: solved.worldFrame.solved.segments.map((segment) => ({
+        courseId: segment.courseId,
+        layer: segment.layer,
+        startPoint: worldToSheet(sheet, segment.startPoint, origin),
+        endPoint: worldToSheet(sheet, segment.endPoint, origin),
+      })),
+      courseEndpoints: solved.worldFrame.solved.courseEndpoints.map((endpoint) => ({
+        courseId: endpoint.courseId,
+        startPoint: worldToSheet(sheet, endpoint.startPoint, origin),
+        endPoint: worldToSheet(sheet, endpoint.endPoint, origin),
+      })),
+    },
+    tie: solved.worldFrame.tie
+      ? {
+          layer: solved.worldFrame.tie.layer,
+          pobPoint: worldToSheet(sheet, solved.worldFrame.tie.pobPoint, origin),
+          monumentPoint: worldToSheet(sheet, solved.worldFrame.tie.monumentPoint, origin),
+        }
+      : null,
+    labels: boundary.labelMode === 'none'
+      ? []
+      : boundary.courses.map((course, index) => ({
+          text: deriveBoundaryCourseLabel(
+            boundary.labelMode,
+            boundary.directionMode,
+            index + 1,
+            course.direction,
+            course.distance,
+            2,
+          ),
+          segmentIndex: index,
+        })),
   };
 }
 

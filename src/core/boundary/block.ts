@@ -1,4 +1,5 @@
-import type { BoundaryCourseId, BoundaryCourseLayer } from './types';
+import { deriveBoundaryCourseLabel } from './labels';
+import type { BoundaryCourseId, BoundaryCourseLabelMode, BoundaryCourseLayer, BoundaryDirectionMode } from './types';
 
 export type BoundaryBlockId = string;
 
@@ -18,6 +19,8 @@ export interface BoundaryBlockSegment {
   startIndex: number;
   endIndex: number;
   layer: BoundaryCourseLayer;
+  recordDirection: number;
+  recordDistance: number;
   courseId?: BoundaryCourseId;
 }
 
@@ -52,6 +55,8 @@ export interface BoundaryBlock {
   segments: BoundaryBlockSegment[];
   basePoint: BoundaryBlockPoint;
   monuments: BoundaryBlockMonument[];
+  labelMode: BoundaryCourseLabelMode;
+  directionMode: BoundaryDirectionMode;
   labels: BoundaryBlockLabel[];
   transform: BoundaryBlockTransform;
   visible: boolean;
@@ -65,7 +70,7 @@ export type TransformedBoundaryBlock = Omit<BoundaryBlock, 'points' | 'basePoint
   basePoint: TransformedBoundaryBlockPoint;
 };
 
-export type BoundaryBlockInput = Omit<BoundaryBlock, 'transform'> & {
+export type BoundaryBlockInput = Omit<BoundaryBlock, 'transform' | 'labels'> & {
   transform?: BoundaryBlockTransform;
 };
 
@@ -78,7 +83,8 @@ export const IDENTITY_BOUNDARY_BLOCK_TRANSFORM: BoundaryBlockTransform = {
 export function createBoundaryBlock(input: BoundaryBlockInput): BoundaryBlock {
   const transform = input.transform ?? IDENTITY_BOUNDARY_BLOCK_TRANSFORM;
   validateTransform(transform);
-  validateBlockReferences(input.points.length, input.segments, input.monuments, input.labels);
+  const labels = deriveBoundaryBlockLabels(input);
+  validateBlockReferences(input.points.length, input.segments, input.monuments, labels);
 
   return {
     id: input.id,
@@ -87,7 +93,9 @@ export function createBoundaryBlock(input: BoundaryBlockInput): BoundaryBlock {
     segments: input.segments.map(cloneSegment),
     basePoint: cloneFlatPoint(input.basePoint),
     monuments: input.monuments.map(cloneMonument),
-    labels: input.labels.map((label) => ({ ...label })),
+    labelMode: input.labelMode,
+    directionMode: input.directionMode,
+    labels,
     transform: cloneTransform(transform),
     visible: input.visible,
     colour: input.colour,
@@ -111,9 +119,35 @@ export function applyBoundaryBlockTransform(block: BoundaryBlock): TransformedBo
     basePoint: transformPoint(basePoint, basePoint, cos, sin, scale, translation),
     segments: block.segments.map(cloneSegment),
     monuments: block.monuments.map(cloneMonument),
-    labels: block.labels.map((label) => ({ ...label })),
+    labelMode: block.labelMode,
+    directionMode: block.directionMode,
+    labels: deriveBoundaryBlockLabels(block),
     transform: cloneTransform(block.transform),
   };
+}
+
+export function deriveBoundaryBlockLabels(
+  block: Pick<BoundaryBlock, 'segments' | 'labelMode' | 'directionMode'>,
+): BoundaryBlockLabel[] {
+  if (block.labelMode === 'none') return [];
+
+  const labels: BoundaryBlockLabel[] = [];
+  for (let segmentIndex = 0; segmentIndex < block.segments.length; segmentIndex += 1) {
+    const segment = block.segments[segmentIndex]!;
+    if (segment.courseId === undefined) continue;
+    labels.push({
+      text: deriveBoundaryCourseLabel(
+        block.labelMode,
+        block.directionMode,
+        labels.length + 1,
+        segment.recordDirection,
+        segment.recordDistance,
+        2,
+      ),
+      segmentIndex,
+    });
+  }
+  return labels;
 }
 
 function transformPoint(
@@ -154,6 +188,8 @@ function cloneSegment(segment: BoundaryBlockSegment): BoundaryBlockSegment {
     startIndex: segment.startIndex,
     endIndex: segment.endIndex,
     layer: segment.layer,
+    recordDirection: segment.recordDirection,
+    recordDistance: segment.recordDistance,
     ...(segment.courseId === undefined ? {} : { courseId: segment.courseId }),
   };
 }
@@ -187,6 +223,9 @@ function validateSegment(segment: BoundaryBlockSegment): void {
   validateIndex(segment.endIndex, 'boundary block segment endIndex');
   if (segment.layer !== 'BOUNDARY' && segment.layer !== 'REFERENCE') {
     throw new Error('boundary block segment layer must be BOUNDARY or REFERENCE');
+  }
+  if (!Number.isFinite(segment.recordDirection) || !Number.isFinite(segment.recordDistance)) {
+    throw new Error('boundary block record direction and distance must be finite values');
   }
 }
 

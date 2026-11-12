@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { solveBoundaryWorldGeometry, type WorldBoundaryPoint } from '../src/core/boundary/world';
+import { solveBoundarySheetGeometry, solveBoundaryWorldGeometry, type WorldBoundaryPoint } from '../src/core/boundary/world';
 import type { Boundary, BoundaryCourse } from '../src/core/boundary/types';
 import { sheetToWorld, worldToSheet, type PdfSheetTransformInput, type PdfTransformPoint2 } from '../src/core/pdf/transform';
 
@@ -111,6 +111,64 @@ describe('boundary world solve', () => {
     for (let i = 0; i < footprintA.length; i += 1) {
       expectPointClose(footprintB[i]!, footprintA[i]!);
     }
+  });
+
+  it('returns sheet-space geometry with the POB round-tripped to boundary sheet pixels', () => {
+    const b = boundary();
+    const result = solveBoundarySheetGeometry(b, baseSheet({ orientation: 12.5 }));
+
+    expectPointClose(result.pob, b.pobSheetPx);
+    expectPointClose(result.solved.points[0]!, b.pobSheetPx);
+    expect(result.solved.segments.map((segment) => segment.layer)).toEqual(['BOUNDARY', 'BOUNDARY', 'BOUNDARY', 'REFERENCE']);
+    expect(result.labels.map((label) => label.text)).toEqual([
+      'N  100.00',
+      'E  80.00',
+      'S 45-00-00.00 W  50.00',
+      'N 45-00-00.00 W  40.00',
+    ]);
+  });
+
+  it('keeps the sheet-space solve identical under translated, rotated, placed, and rebased pages', () => {
+    const b = boundary({
+      tie: { monument: { typeId: 'tie' }, direction: 270, distance: 25 },
+    });
+    const sheetA = baseSheet();
+    const sheetB = baseSheet({
+      orientation: 90,
+      relativeLayoutPx: { x: 210, y: -135 },
+      placement: {
+        pairs: [],
+        anchorTranslation: { x: 1200, y: 2400, z: 35 },
+        anchorRotationDeg: 17.25,
+        scale: 3.5,
+        residualFt: null,
+      },
+    });
+    const resultA = solveBoundarySheetGeometry(b, sheetA, [0, 0, 0]);
+    const resultB = solveBoundarySheetGeometry(b, sheetB, [775, 1800, 12]);
+
+    expect(resultB.labels).toEqual(resultA.labels);
+    expect(resultB.solved.points).toHaveLength(resultA.solved.points.length);
+    for (let i = 0; i < resultA.solved.points.length; i += 1) {
+      expectPointClose(resultB.solved.points[i]!, resultA.solved.points[i]!);
+    }
+    for (let i = 0; i < resultA.solved.segments.length; i += 1) {
+      expect(resultB.solved.segments[i]!.layer).toBe(resultA.solved.segments[i]!.layer);
+      expectPointClose(resultB.solved.segments[i]!.startPoint, resultA.solved.segments[i]!.startPoint);
+      expectPointClose(resultB.solved.segments[i]!.endPoint, resultA.solved.segments[i]!.endPoint);
+    }
+    expect(resultB.tie).not.toBeNull();
+    expectPointClose(resultB.tie!.pobPoint, resultA.tie!.pobPoint);
+    expectPointClose(resultB.tie!.monumentPoint, resultA.tie!.monumentPoint);
+  });
+
+  it('changes the sheet-space solve when calibration changes', () => {
+    const b = boundary();
+    const normal = solveBoundarySheetGeometry(b, baseSheet({ calibration: { method: 'known-distance', pixelsPerUnit: 100, unit: 'foot', label: '100' } }));
+    const recalibrated = solveBoundarySheetGeometry(b, baseSheet({ calibration: { method: 'known-distance', pixelsPerUnit: 25, unit: 'foot', label: '25' } }));
+
+    expect(normal.pob).toEqual(recalibrated.pob);
+    expect(normal.solved.points[1]).not.toEqual(recalibrated.solved.points[1]);
   });
 
   it('changes sheet pixel footprint but not world distances when only calibration changes', () => {

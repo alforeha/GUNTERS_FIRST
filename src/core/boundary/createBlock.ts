@@ -1,12 +1,6 @@
 import { createBoundaryBlock, type BoundaryBlock, type BoundaryBlockId, type BoundaryBlockPoint } from './block';
-import { formatBearing, formatNorthAzimuth } from './direction';
-import { formatBoundaryDistance } from './model';
-import type {
-  Boundary,
-  BoundaryCourse,
-  BoundaryCourseLabelMode,
-  BoundaryDirectionMode,
-} from './types';
+import { BOUNDARY_LABEL_SEPARATOR } from './labels';
+import type { Boundary } from './types';
 import { solveBoundaryWorldGeometry, type WorldBoundaryPoint } from './world';
 import type { PdfSheetTransformInput } from '../pdf/transform';
 
@@ -14,7 +8,7 @@ export interface CreateBoundaryBlockOptions {
   id?: BoundaryBlockId;
 }
 
-export const BOUNDARY_BLOCK_LABEL_SEPARATOR = '  ';
+export const BOUNDARY_BLOCK_LABEL_SEPARATOR = BOUNDARY_LABEL_SEPARATOR;
 
 let blockCounter = 0;
 
@@ -32,9 +26,17 @@ export function createBlock(
     endIndex: index + 1,
     layer: segment.layer,
     courseId: segment.courseId,
+    recordDirection: boundary.courses[index]!.direction,
+    recordDistance: boundary.courses[index]!.distance,
   }));
   const tieSegments = solved.worldFrame.tie
-    ? [{ startIndex: points.length - 1, endIndex: 0, layer: solved.worldFrame.tie.layer }]
+    ? [{
+        startIndex: points.length - 1,
+        endIndex: 0,
+        layer: solved.worldFrame.tie.layer,
+        recordDirection: boundary.tie!.direction,
+        recordDistance: boundary.tie!.distance,
+      }]
     : [];
 
   return createBoundaryBlock({
@@ -44,50 +46,12 @@ export function createBlock(
     segments: [...courseSegments, ...tieSegments],
     basePoint: flattenWorldPoint(solved.worldFrame.pob),
     monuments: createMonuments(boundary, solved),
-    labels: createLabels(boundary),
+    labelMode: boundary.labelMode,
+    directionMode: boundary.directionMode,
     visible: boundary.visible,
     colour: boundary.colour,
     opacity: boundary.opacity,
   });
-}
-
-function createLabels(boundary: Boundary): BoundaryBlock['labels'] {
-  if (boundary.labelMode === 'none') return [];
-
-  return boundary.courses.map((course, index) => ({
-    text: formatLabel(boundary.labelMode, boundary.directionMode, course, index + 1),
-    segmentIndex: index,
-  }));
-}
-
-function formatLabel(
-  labelMode: BoundaryCourseLabelMode,
-  directionMode: BoundaryDirectionMode,
-  course: BoundaryCourse,
-  number: number,
-): string {
-  const courseNumber = `L${number}`;
-  const direction = formatDirection(directionMode, course.direction);
-  const distance = formatBoundaryDistance(course.distance, 2);
-
-  switch (labelMode) {
-    case 'number':
-      return courseNumber;
-    case 'direction':
-      return direction;
-    case 'distance':
-      return distance;
-    case 'direction-distance':
-      return [direction, distance].join(BOUNDARY_BLOCK_LABEL_SEPARATOR);
-    case 'number-direction-distance':
-      return [courseNumber, direction, distance].join(BOUNDARY_BLOCK_LABEL_SEPARATOR);
-    case 'none':
-      return '';
-  }
-}
-
-function formatDirection(directionMode: BoundaryDirectionMode, direction: number): string {
-  return directionMode === 'bearing' ? formatBearing(direction) : formatNorthAzimuth(direction);
 }
 
 function createMonuments(

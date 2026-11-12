@@ -17,9 +17,9 @@ function blockInput(overrides: Partial<BoundaryBlockInput> = {}): BoundaryBlockI
       { x: 5, y: 15, z: 0 },
     ],
     segments: [
-      { startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1' },
-      { startIndex: 1, endIndex: 2, layer: 'BOUNDARY', courseId: 'c2' },
-      { startIndex: 3, endIndex: 0, layer: 'REFERENCE' },
+      { startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1', recordDirection: 90, recordDistance: 100 },
+      { startIndex: 1, endIndex: 2, layer: 'BOUNDARY', courseId: 'c2', recordDirection: 0, recordDistance: 50 },
+      { startIndex: 3, endIndex: 0, layer: 'REFERENCE', recordDirection: 225, recordDistance: 7.0710678118654755 },
     ],
     basePoint: { x: 10, y: 20, z: 0 },
     monuments: [
@@ -27,10 +27,8 @@ function blockInput(overrides: Partial<BoundaryBlockInput> = {}): BoundaryBlockI
       { pointIndex: 2, layer: 'BOUNDARY', typeId: 'corner-pin' },
       { pointIndex: 3, layer: 'REFERENCE', typeId: 'tie-cap' },
     ],
-    labels: [
-      { text: 'NEVER_EXPORT_LABEL_ALPHA', segmentIndex: 0 },
-      { text: 'NEVER_EXPORT_LABEL_BETA', segmentIndex: 1 },
-    ],
+    labelMode: 'direction-distance',
+    directionMode: 'bearing',
     visible: true,
     colour: '#ff00ff',
     opacity: 0.5,
@@ -220,16 +218,40 @@ describe('writeBoundaryBlocksDxf', () => {
           { x: 10, y: 20, z: 0 },
           { x: 13, y: 20, z: 0 },
         ],
-        segments: [{ startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1' }],
+        segments: [{ startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1', recordDirection: 90, recordDistance: 3 }],
         basePoint: { x: 10, y: 20, z: 0 },
         monuments: [],
-        labels: [],
         transform: { translation: { x: 5, y: -3, z: 7 }, rotationDeg: 90, scale: 2 },
       }),
     );
     const parsed = parseDxf(writeBoundaryBlocksDxf(block), { fileName: 'transformed.dxf' });
 
     expect(Array.from(parsed.entities[0]!.pts)).toEqual([15, 17, 7, 15, 23, 7]);
+  });
+
+  it('exports block elevation from transform translation while stored geometry remains flat', () => {
+    const block = createBoundaryBlock(
+      blockInput({
+        id: 'elevated-block',
+        points: [
+          { x: 10, y: 20, z: 0 },
+          { x: 15, y: 20, z: 0 },
+        ],
+        segments: [{ startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1', recordDirection: 90, recordDistance: 5 }],
+        basePoint: { x: 10, y: 20, z: 0 },
+        monuments: [{ pointIndex: 1, layer: 'BOUNDARY', typeId: 'corner-pin' }],
+        transform: { translation: { x: 0, y: 0, z: 42.125 }, rotationDeg: 0, scale: 1 },
+      }),
+    );
+    const parsed = parseDxf(writeBoundaryBlocksDxf(block), { fileName: 'elevated.dxf' });
+
+    expect(block.points).toEqual([
+      { x: 10, y: 20, z: 0 },
+      { x: 15, y: 20, z: 0 },
+    ]);
+    expect(block.basePoint).toEqual({ x: 10, y: 20, z: 0 });
+    expect(Array.from(parsed.entities[0]!.pts)).toEqual([10, 20, 42.125, 15, 20, 42.125]);
+    expect(parsed.points.map((point) => point.z)).toEqual([42.125]);
   });
 
   it('writes multiple blocks with layers declared once and all entities present', () => {
@@ -241,10 +263,9 @@ describe('writeBoundaryBlocksDxf', () => {
           { x: 200, y: 300, z: 0 },
           { x: 250, y: 300, z: 0 },
         ],
-        segments: [{ startIndex: 0, endIndex: 1, layer: 'REFERENCE', courseId: 'r1' }],
+        segments: [{ startIndex: 0, endIndex: 1, layer: 'REFERENCE', courseId: 'r1', recordDirection: 90, recordDistance: 50 }],
         basePoint: { x: 200, y: 300, z: 0 },
         monuments: [{ pointIndex: 1, layer: 'REFERENCE', typeId: 'ref-pin' }],
-        labels: [],
       }),
     );
     const dxf = writeBoundaryBlocksDxf([first, second]);
@@ -265,10 +286,9 @@ describe('writeBoundaryBlocksDxf', () => {
           { x: 13, y: 20, z: 0 },
           { x: 9, y: 18, z: 0 },
         ],
-        segments: [{ startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1' }],
+        segments: [{ startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1', recordDirection: 90, recordDistance: 3 }],
         basePoint: { x: 10, y: 20, z: 0 },
         monuments: [{ pointIndex: 2, layer: 'REFERENCE', typeId: 'ref-pin' }],
-        labels: [],
         transform: { translation: { x: 5, y: -3, z: 7 }, rotationDeg: 90, scale: 2 },
       }),
     );
@@ -288,8 +308,7 @@ describe('writeBoundaryBlocksDxf', () => {
 
     expect(dxf).not.toContain('TEXT');
     expect(dxf).not.toContain('MTEXT');
-    expect(dxf).not.toContain('NEVER_EXPORT_LABEL_ALPHA');
-    expect(dxf).not.toContain('NEVER_EXPORT_LABEL_BETA');
+    expect(block.labels).toHaveLength(2);
     expect(dxf).not.toContain(CRLF + 'BLOCK' + CRLF);
     expect(dxf).not.toContain(CRLF + 'INSERT' + CRLF);
     expect(dxf).not.toContain(CRLF + 'BLOCKS' + CRLF);
@@ -325,12 +344,11 @@ describe('writeBoundaryBlocksDxf', () => {
           { x: 10, y: 10, z: 0 },
         ],
         segments: [
-          { startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1' },
-          { startIndex: 1, endIndex: 2, layer: 'REFERENCE', courseId: 'c2' },
+          { startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1', recordDirection: 90, recordDistance: 10 },
+          { startIndex: 1, endIndex: 2, layer: 'REFERENCE', courseId: 'c2', recordDirection: 0, recordDistance: 10 },
         ],
         basePoint: { x: 0, y: 0, z: 0 },
         monuments: [{ pointIndex: 2, layer: 'BOUNDARY', typeId: 'corner' }],
-        labels: [],
       }),
     );
     const parsedNoMonuments = parseDxf(writeBoundaryBlocksDxf(noMonuments), { fileName: 'no-monuments.dxf' });

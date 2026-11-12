@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { DxfDataset, GeotiffDataset, PointCloudDataset, SurfaceModel } from '../core/contract';
 import type { BoundaryBlock } from '../core/boundary/block';
+import type { PresentationCamera } from '../core/presentation/camera';
 import { computeBBox, type Vec3 } from './geometry';
 import { pickClosestScreenPoint, worldUnitsPerPixel } from './editing';
 import { RenderSurface, type OverlayKind, type ResolvedDisplay } from './RenderSurface';
@@ -628,6 +629,58 @@ export class ViewerEngine {
 
   getSceneOrigin(): Vec3 {
     return this.sceneOrigin ?? [0, 0, 0];
+  }
+
+  getPresentationCamera(): PresentationCamera {
+    if (!this.sceneOrigin) throw new Error('Load a dataset before saving a view.');
+    if (this.mode === 'hover') throw new Error('Switch to Top or 3D before saving a view.');
+    const camera = this.mode === 'top' ? this.orthoCamera : this.perspCamera;
+    const controls = this.mode === 'top' ? this.topControls : this.orbitControls;
+    const origin = this.sceneOrigin;
+    const world = (point: THREE.Vector3): Vec3 => [
+      point.x + origin[0], point.y + origin[1], point.z + origin[2],
+    ];
+    return {
+      mode: this.mode,
+      positionWorld: world(camera.position),
+      targetWorld: world(controls.target),
+      framing: this.mode === 'top'
+        ? (this.orthoCamera.top - this.orthoCamera.bottom) / this.orthoCamera.zoom
+        : this.perspCamera.fov,
+    };
+  }
+
+  applyPresentationCamera(view: PresentationCamera): void {
+    if (!this.sceneOrigin) throw new Error('Load the view sources before restoring the camera.');
+    if (view.mode !== 'orbit' && view.mode !== 'top') throw new Error('Unsupported saved camera mode.');
+    if (![...view.positionWorld, ...view.targetWorld, view.framing].every(Number.isFinite) || view.framing <= 0) {
+      throw new Error('Saved camera contains invalid coordinates or framing.');
+    }
+    this.setCameraMode(view.mode);
+    const origin = this.sceneOrigin;
+    const local = (point: Vec3): Vec3 => [
+      point[0] - origin[0], point[1] - origin[1], point[2] - origin[2],
+    ];
+    const position = local(view.positionWorld);
+    const target = local(view.targetWorld);
+    if (view.mode === 'top') {
+      this.setOrthoFrustum(view.framing / 2);
+      this.orthoCamera.zoom = 1;
+      this.orthoCamera.position.set(...position);
+      this.topControls.target.set(...target);
+      this.orthoCamera.updateProjectionMatrix();
+      this.topControls.update();
+    } else {
+      this.perspCamera.fov = view.framing;
+      this.perspCamera.position.set(...position);
+      this.orbitControls.target.set(...target);
+      this.perspCamera.updateProjectionMatrix();
+      this.orbitControls.update();
+      this.rememberOrbitView();
+    }
+    this.emitZoomChanged();
+    this.scheduleLabelRefresh();
+    this.requestRender();
   }
 
   addPointCloud(dataset: PointCloudDataset): string {

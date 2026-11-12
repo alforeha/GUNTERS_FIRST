@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createBlock, BOUNDARY_BLOCK_LABEL_SEPARATOR } from '../src/core/boundary/createBlock';
+import { deriveBoundaryCourseLabel } from '../src/core/boundary/labels';
 import type { BoundaryBlock } from '../src/core/boundary/block';
 import { solveBoundaryWorldGeometry } from '../src/core/boundary/world';
 import type { Boundary, BoundaryCourse, BoundaryCourseLabelMode } from '../src/core/boundary/types';
@@ -101,8 +102,21 @@ describe('create boundary block snapshot', () => {
     const block = createBlock(boundary(), baseSheet(), { id: 'block-layers' });
 
     expect(block.segments.map((segment) => segment.layer)).toEqual(['BOUNDARY', 'REFERENCE', 'REFERENCE']);
-    expect(block.segments[1]).toEqual({ startIndex: 1, endIndex: 2, layer: 'REFERENCE', courseId: 'c2' });
-    expect(block.segments[2]).toEqual({ startIndex: 3, endIndex: 0, layer: 'REFERENCE' });
+    expect(block.segments[1]).toEqual({
+      startIndex: 1,
+      endIndex: 2,
+      layer: 'REFERENCE',
+      courseId: 'c2',
+      recordDirection: 120,
+      recordDistance: 75.5,
+    });
+    expect(block.segments[2]).toEqual({
+      startIndex: 3,
+      endIndex: 0,
+      layer: 'REFERENCE',
+      recordDirection: 270,
+      recordDistance: 40,
+    });
     expect(block.points[block.segments[2]!.startIndex]).toEqual(block.points[block.monuments[3]!.pointIndex]);
     expect(block.points[block.segments[2]!.endIndex]).toEqual(block.basePoint);
   });
@@ -166,6 +180,8 @@ describe('create boundary block snapshot', () => {
     expect(newBlock.points).not.toEqual(oldBlock.points);
     expect(newBlock.segments.map((segment) => segment.layer)).not.toEqual(oldBlock.segments.map((segment) => segment.layer));
     expect(newBlock.monuments).not.toEqual(oldBlock.monuments);
+    expect(oldBlock.labelMode).toBe('number-direction-distance');
+    expect(oldBlock.directionMode).toBe('bearing');
     expect(labelTexts(newBlock)).toEqual(['200.25', '75.50']);
     expect(labelTexts(oldBlock)).toEqual([
       'L1  N 45-30-22.75 E  150.00',
@@ -233,6 +249,17 @@ describe('create boundary block snapshot', () => {
     expect(labelTexts(bearingBlock)).not.toEqual(labelTexts(azimuthBlock));
   });
 
+  it('uses the shared label derivation byte for byte', () => {
+    const b = boundary({ labelMode: 'number-direction-distance' });
+    const block = createBlock(b, baseSheet(), { id: 'block-shared-labels' });
+
+    expect(labelTexts(block)).toEqual(
+      b.courses.map((entry, index) =>
+        deriveBoundaryCourseLabel(b.labelMode, b.directionMode, index + 1, entry.direction, entry.distance, 2),
+      ),
+    );
+  });
+
   it('numbers courses sequentially from one and skips the tie', () => {
     const block = createBlock(boundary({ labelMode: 'number' }), baseSheet(), { id: 'block-numbering' });
 
@@ -270,8 +297,15 @@ describe('create boundary block snapshot', () => {
     const tieSegment = block.segments[2]!;
     const tieMonument = block.monuments[3]!;
 
-    expect(tieSegment).toEqual({ startIndex: tieMonument.pointIndex, endIndex: 0, layer: 'REFERENCE' });
+    expect(tieSegment).toEqual({
+      startIndex: tieMonument.pointIndex,
+      endIndex: 0,
+      layer: 'REFERENCE',
+      recordDirection: 270,
+      recordDistance: 40,
+    });
     expect(block.points[tieSegment.startIndex]).toEqual(block.points[tieMonument.pointIndex]);
     expect(block.points[tieSegment.endIndex]).toEqual(block.basePoint);
+    expect(block.labels.map((label) => label.segmentIndex)).not.toContain(2);
   });
 });

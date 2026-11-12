@@ -12,12 +12,13 @@ const BLOCK_INPUT: BoundaryBlockInput = {
     { x: 13, y: 24, z: 0 },
   ],
   segments: [
-    { startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1' },
-    { startIndex: 1, endIndex: 2, layer: 'REFERENCE', courseId: 'c2' },
+    { startIndex: 0, endIndex: 1, layer: 'BOUNDARY', courseId: 'c1', recordDirection: 90, recordDistance: 3 },
+    { startIndex: 1, endIndex: 2, layer: 'REFERENCE', courseId: 'c2', recordDirection: 0, recordDistance: 4 },
   ],
   basePoint: { x: 10, y: 20, z: 0 },
   monuments: [{ pointIndex: 2, layer: 'BOUNDARY', typeId: 'pin', description: 'Found pin' }],
-  labels: [{ text: 'S 90 E 3.00', segmentIndex: 0 }],
+  labelMode: 'direction-distance',
+  directionMode: 'bearing',
   visible: true,
   colour: '#00ffaa',
   opacity: 0.8,
@@ -200,6 +201,8 @@ describe('workspace placement solve', () => {
     expect(JSON.stringify(placed.segments)).toBe(originalSegments);
     expect(JSON.stringify(placed.monuments)).toBe(originalMonuments);
     expect(JSON.stringify(placed.labels)).toBe(originalLabels);
+    expect(placed.labelMode).toBe(block.labelMode);
+    expect(placed.directionMode).toBe(block.directionMode);
     expect(block.transform).toEqual({ translation: { x: 0, y: 0, z: 0 }, rotationDeg: 0, scale: 1 });
     expect(placed.transform).toEqual({ translation: { x: 5, y: -3, z: 7 }, rotationDeg: 90, scale: 2 });
   });
