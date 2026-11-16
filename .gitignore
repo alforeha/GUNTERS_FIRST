@@ -4,3 +4,8 @@ dist/
 *.local
 _REFS/
 *.mjs
+# ...but the stage-package build tools are source and must travel with the repo
+!tools/**/*.mjs
+
+# Private derived assets (stage packages, provenance) — never commit before publication approval
+_PRIVATE/

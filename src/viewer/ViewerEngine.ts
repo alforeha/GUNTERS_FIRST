@@ -633,10 +633,24 @@ export class ViewerEngine {
 
   getPresentationCamera(): PresentationCamera {
     if (!this.sceneOrigin) throw new Error('Load a dataset before saving a view.');
-    if (this.mode === 'hover') throw new Error('Switch to Top or 3D before saving a view.');
+    const origin = this.sceneOrigin;
+    if (this.mode === 'hover') {
+      // Hover is a free-look perspective camera; pin it as a 3D view with the same eye and look
+      // direction. The target sits along the look ray so orbiting after a restore pivots ahead.
+      const dir = new THREE.Vector3();
+      this.perspCamera.getWorldDirection(dir);
+      const distance = Math.max(this.hoverHeight * 4 * this.exaggeration, 20);
+      const eye = this.perspCamera.position;
+      const target = eye.clone().addScaledVector(dir.normalize(), distance);
+      return {
+        mode: 'orbit',
+        positionWorld: [eye.x + origin[0], eye.y + origin[1], eye.z + origin[2]],
+        targetWorld: [target.x + origin[0], target.y + origin[1], target.z + origin[2]],
+        framing: this.perspCamera.fov,
+      };
+    }
     const camera = this.mode === 'top' ? this.orthoCamera : this.perspCamera;
     const controls = this.mode === 'top' ? this.topControls : this.orbitControls;
-    const origin = this.sceneOrigin;
     const world = (point: THREE.Vector3): Vec3 => [
       point.x + origin[0], point.y + origin[1], point.z + origin[2],
     ];
