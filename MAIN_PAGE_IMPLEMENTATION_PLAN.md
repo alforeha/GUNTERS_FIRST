@@ -2,9 +2,13 @@
 
 Status: planning draft, 2026-11-12. This is the active direction for the next site milestone; the older `REBUILD_PLAN.md` and Stage 2 work orders are historical context.
 
+Content planning update, 2026-11-17: [COMPETENCY_VISUALIZATION_BRIEF.md](COMPETENCY_VISUALIZATION_BRIEF.md) records the current purpose, competency inventory, independent-example approach, and evolving visual directions. Use that brief for content planning and reconcile this page plan before implementation. The primary purpose is to display the owner's work; the original six Ski Base scopes are an initial example rather than the complete competency list.
+
+Next-step update, 2026-11-17: review the recovered design and revise the layout using placeholder visualizations before finalizing the competency list or preparing real data. Follow [DESIGN_SESSION_HANDOFF.md](DESIGN_SESSION_HANDOFF.md) and [DESIGN_REFERENCE_REVIEW.md](DESIGN_REFERENCE_REVIEW.md) for that session. This sequence takes precedence over the earlier content/asset-first build order below. The owner is open to a revamp; the earlier layout and implementation decisions below are reference material pending that design review.
+
 ## Source and goal
 
-The local interactive prototype at `C:\Users\Owner\AppData\Local\Temp\claude\c1dca54757879211\061aff2e-ae04-40c4-9c26-2fe021e52afa\scratchpad\gunters-main-page-study.html` is the layout and interaction reference. Its generated terrain pictures are stand-ins. The shared Claude artifact URL was inaccessible during this planning pass, so use the local HTML if the two versions differ.
+The recovered local interactive prototype is [_REFS/gunters-main-page.html](_REFS/gunters-main-page.html), reviewed on 2026-11-17. Its generated terrain pictures are stand-ins. Preserve it as a reference for the new design session rather than an exact implementation specification. The original temporary scratchpad path and shared Claude artifact are no longer required to view this reference.
 
 This milestone is a simple portfolio and résumé site for hiring managers. One representative Design support project, **Ski Base Lodge**, uses simplified real data from `_REFS/BATCH_2`. Names and locations are generic. The full TIN Viewer tool, app downloads, a construction project, and new technical case studies are later work. The portfolio layout stays as designed. The existing viewer can serve as the **private authoring workspace**: compose and style a scene there, then export a presentation view for one or more read-only visual stages. Pre-rendered images remain the dependable fallback.
 

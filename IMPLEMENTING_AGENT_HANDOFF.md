@@ -1,5 +1,7 @@
 # GUNTERS portfolio rebuild — implementing agent handoff
 
+Status update, 2026-11-17: this is an earlier implementation handoff. The next step is the design session in [DESIGN_SESSION_HANDOFF.md](DESIGN_SESSION_HANDOFF.md), using the recovered `_REFS/gunters-main-page.html` and the current competency brief. Reconcile the implementation assignment below after that design is reviewed; do not treat it as authorization to skip the design session or reproduce the old layout exactly.
+
 ## Assignment
 
 Implement the new main page as a portfolio and résumé site for hiring managers. Use the accepted interactive prototype for layout and interaction, and `MAIN_PAGE_IMPLEMENTATION_PLAN.md` for the detailed content model, asset plan, and open decisions. The first representative project is **Ski Base Lodge**. The existing TIN Viewer is a private authoring workspace; its full editor is not the public main page.

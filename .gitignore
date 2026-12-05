@@ -9,3 +9,10 @@ _REFS/
 
 # Private derived assets (stage packages, provenance) — never commit before publication approval
 _PRIVATE/
+
+# Older mockups carrying "real data" labels — remove these lines once reviewed for committing
+docs/design/old/
+docs/design/gunters-main-page_example.html
+
+# Stray saved git output in the project root
+/ual stages and package tools*
