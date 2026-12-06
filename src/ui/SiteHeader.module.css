@@ -1,0 +1,138 @@
+/* Site header for /cad. Matches the portfolio header at /resume/
+   (resume/index.html: .topbar, .brand, .app-link, .support, .menu). */
+.bar {
+  --sheet: #141d27;
+  --ink: #e3e9ef;
+  --muted: #a7b5c2;
+  --rule: #344454;
+  --blue: #82b4ed;
+  --mono: Consolas, 'Liberation Mono', monospace;
+  --sans: 'IBM Plex Sans', 'Segoe UI', Arial, sans-serif;
+
+  flex: none;
+  position: relative;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 32px;
+  background: var(--sheet);
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink);
+  user-select: none;
+}
+
+.bar a {
+  color: inherit;
+}
+
+.bar :focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+
+.brand {
+  font: 700 15px var(--mono);
+  letter-spacing: 0.12em;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.portfolio {
+  font: 12px var(--mono);
+  padding: 11px 12px;
+  border: 1px solid var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.menuWrap {
+  position: relative;
+}
+
+.menuButton {
+  font: 12px var(--mono);
+  white-space: nowrap;
+  background: var(--ink);
+  color: var(--sheet);
+  border: 0;
+  border-radius: 0;
+  padding: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.menuButton span {
+  margin-left: 12px;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 9px);
+  width: 330px;
+  max-width: calc(100vw - 32px);
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--sheet);
+  border: 1px solid var(--ink);
+  padding: 16px;
+  box-shadow: 0 12px 25px #00000055;
+  font: 14px/1.55 var(--sans);
+  user-select: text;
+}
+
+.menu h4 {
+  font: 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 6px;
+  color: var(--muted);
+}
+
+.menu p {
+  margin: 0;
+}
+
+.menu p + p {
+  margin-top: 6px;
+}
+
+.menuGroup + .menuGroup {
+  border-top: 1px solid var(--rule);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+
+@media (max-width: 740px) {
+  .bar {
+    padding-inline: 20px;
+  }
+  .brand {
+    font-size: 13px;
+  }
+  .nav {
+    gap: 6px;
+  }
+  .portfolio {
+    padding: 12px 9px;
+  }
+  .menuButton {
+    padding: 13px 9px;
+  }
+  .menuButton span {
+    margin-left: 5px;
+  }
+}
+
+@media (max-width: 420px) {
+  .bar {
+    padding: 10px 15px;
+  }
+}

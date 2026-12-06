@@ -41,6 +41,16 @@ Retiring the résumé side later should only need the redirect changed.
 
 Not part of the migration: splitting the study file, section polish, new sections.
 
+### Status (2026-12-05): built on `site-setup`, awaiting the owner's phone check
+
+- `resume/index.html` is the live portfolio page (a copy of study 04; edit this one from now on). G.CAD links to `/cad/`; the résumé and G.CAD placeholder dialogs and "View résumé" are gone; the Résumé menu holds only the jump links.
+- `cad/index.html` is the app entry (the root `index.html` is gone). `src/ui/Header.tsx` and `src/ui/SiteHeader.module.css` are the new header: GUNTERS · Portfolio · About ▾ (About and Privacy, old wording).
+- `vite.config.ts` builds both pages; `npm run dev` opens `/resume/`. `netlify.toml` sets the build, Node 24, and the forced 302 from `/` to `/resume/`.
+- Checked in a local preview at 1440, 390 and 320 px: both headers, menus, and the links between the pages work; no script errors.
+- Known, not from this change: `npm run lint` has 4 errors in untouched files; `tests/detect.test.ts` fails without the private `_REFS` files; no favicon (404).
+- Both headers span the full window width, as the owner asked; the portfolio header sits outside `.page`, and the content stays in the 1210 px column.
+- For polish: on phones the app's bottom status bar wraps and clips.
+
 ## After migration
 
 1. **Phone load time.** About 2.2 s on the owner's PC in headless Edge and about 7.5 s with the processor slowed 4×. Splitting the page into a file per section and building each as it scrolls near should help, and makes polishing easier.

@@ -1,0 +1,15 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # pdfjs-dist needs Node 22.13 or later.
+  NODE_VERSION = "24"
+
+# The site root goes to the portfolio for now. To change where gunters.app
+# lands, edit or remove this redirect; nothing else depends on it.
+[[redirects]]
+  from = "/"
+  to = "/resume/"
+  status = 302
+  force = true
