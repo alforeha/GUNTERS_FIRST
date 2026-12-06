@@ -19,6 +19,8 @@ The quick migration is done and published. The owner works straight on `main`: c
 
 ## After migration
 
+**Current plan: `SECTION_FORMAT_PLAN.md`** (2026-12-06). Job 1 (selected project examples match, pinned disclaimer bar) is ready to implement; Job 2 (one format for the work examples) and Job 3 (play deck) need the owner first. It comes before the list below.
+
 1. **Phone load time.** About 2.2 s on the owner's PC in headless Edge and about 7.5 s with the processor slowed 4×. Splitting the page into a file per section and building each as it scrolls near should help, and makes polishing easier.
 2. **Section-by-section polish and wording.** The owner feels they grew more forgiving with each pass and wants to dial everything in. For each section check: looks right on a phone, uses their terms, shows believable numbers, reads well. A single sheet of all headlines, descriptions and notes would help the wording pass.
 3. **Additions within the current categories**
